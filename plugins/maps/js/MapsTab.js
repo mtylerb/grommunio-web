@@ -49,6 +49,7 @@ Grommunio.plugins.maps.MapsTab = Ext.extend(Ext.Panel, {
 			//proper body style for rendering maps
 			listeners: {
 				resize: this.resizeMap,
+				activate: this.resizeMap,
 				scope: this
 			}
 		});
@@ -104,7 +105,7 @@ Grommunio.plugins.maps.MapsTab = Ext.extend(Ext.Panel, {
 	{
 		return address.replace(/[\r\n,]+/g, ',')
 			.replace(/\s+/g, ' ')
-			.replace(/\b(?:p\.? *o\.?|post office) *box(?:\b|(?=\d)) *(?:(?:no\.? *|# *)?(?:[a-z]*\d[\w-]*|[a-z]\b))?/gi, '')
+			.replace(/\b(?:p\.? *o\.?|post office) *box(?:\b|(?=\d)) *(?:(?:no\.? *|# *)?(?:[a-z]*\d[\w-]*|[a-z]\b))?(?: +stn +[a-z0-9]\b)?/gi, '')
 			.replace(/\b([a-z]\d[a-z]) *(\d[a-z]\d)\b/gi, (match, first, last) => (first + ' ' + last).toUpperCase())
 			.split(',')
 			.map((part) => part.trim().replace(/\s+/g, ' '))
@@ -130,8 +131,12 @@ Grommunio.plugins.maps.MapsTab = Ext.extend(Ext.Panel, {
 				return;
 			}
 			const key = query.toLowerCase();
-			if (geocoder.cache.has(key)) {
-				return geocoder.cache.get(key);
+			const cached = geocoder.cache.get(key);
+			if (cached && cached.expires > Date.now()) {
+				return cached.coords;
+			}
+			if (cached) {
+				geocoder.cache.delete(key);
 			}
 
 			// Public Nominatim allows at most one request per second.
@@ -144,9 +149,19 @@ Grommunio.plugins.maps.MapsTab = Ext.extend(Ext.Panel, {
 			}
 			geocoder.nextRequest = Date.now() + 1000;
 			const controller = new AbortController();
-			const timeout = setTimeout(() => controller.abort(), 15000);
+			// Bound the queue wait even if the provider ignores cancellation.
+			let timeout;
+			const deadline = new Promise((resolve, reject) => {
+				timeout = setTimeout(() => {
+					reject(new Error('Geocoding timed out'));
+					controller.abort();
+				}, 15000);
+			});
 			try {
-				const results = await this.provider.search({ query, signal: controller.signal });
+				const results = await Promise.race([
+					this.provider.search({ query, signal: controller.signal }),
+					deadline
+				]);
 				const result = results[0];
 				if (result && (!Number.isFinite(result.y) || Math.abs(result.y) > 90 ||
 					!Number.isFinite(result.x) || Math.abs(result.x) > 180)) {
@@ -156,7 +171,8 @@ Grommunio.plugins.maps.MapsTab = Ext.extend(Ext.Panel, {
 				if (geocoder.cache.size >= 100) {
 					geocoder.cache.delete(geocoder.cache.keys().next().value);
 				}
-				geocoder.cache.set(key, coords);
+				// Retry misses after five minutes on the next user lookup.
+				geocoder.cache.set(key, { coords, expires: coords ? Infinity : Date.now() + 300000 });
 				return coords;
 			} finally {
 				clearTimeout(timeout);
