@@ -44,10 +44,8 @@ test('only the exact country and complete street lines trigger removal', () => {
 
 test('contact and directory box-only streets never reach the provider, even with a locality', async () => {
 	const queries = [];
-	const notices = [];
-	context.container = { getNotifier: () => ({ notify: category => notices.push(category) }) };
 	const tab = Object.assign(Object.create(maps), {
-		itemId: 'contact', map: { fitWorld() {} }, markers: { clearLayers() {} },
+		itemId: 'contact', map: {}, markers: { clearLayers() {} },
 		provider: { search: ({ query }) => { queries.push(query); return []; } }
 	});
 	const update = fields => tab.update({ isOpened: () => true, get: key => fields[key] }, true);
@@ -64,24 +62,45 @@ test('contact and directory box-only streets never reach the provider, even with
 	tab.itemId = 'abuser';
 	update({ street_address: 'Post Office Box 4', country: 'Canada', locality: 'Olds' });
 	assert.deepEqual(queries, [fields.business_address, '10 Main St Olds AB Canada']);
-	assert.equal(notices.length, 4);
 });
 
-test('late results cannot replace the neutral view of an unresolved contact', async () => {
-	const notices = [];
-	context.container = { getNotifier: () => ({ notify: category => notices.push(category) }) };
+test('Vienna and tile settings match the intended initial view', () => {
+	const map = { setView(coords, zoom) {
+		assert.deepEqual(Array.from(coords), [48.23185800542299, 16.412903051527447]);
+		assert.equal(zoom, 13);
+		return this;
+	} };
+	context.L = {
+		map: () => map,
+		tileLayer(url, options) {
+			assert.equal(url, 'https://tile.openstreetmap.org/{z}/{x}/{y}.png');
+			assert.equal(options.referrerPolicy, 'strict-origin-when-cross-origin');
+			return { addTo() {} };
+		}
+	};
+	assert.equal(maps.createGmap(), map);
+});
+
+test('the current physical destination gets the original marker, popup and zoom', async () => {
+	const views = [];
+	const markers = [];
+	context.L = { marker: coords => ({
+		addTo() { markers.push(Array.from(coords)); return this; },
+		bindPopup(title) { assert.equal(title, 'Home'); }
+	}) };
 	let finish;
 	const tab = Object.assign(Object.create(maps), {
-		map: { fitWorld() {} }, markers: { clearLayers() {} },
+		map: { setView(coords, zoom) { views.push([Array.from(coords), zoom]); } },
+		markers: { clearLayers() {} },
 		provider: { search: () => new Promise(resolve => { finish = resolve; }) }
 	});
-	tab.resetMap();
+	tab.clearMarkers();
 	const pending = tab.showOnMap('First', 'Home');
-	tab.resetMap();
-	await tab.showOnMap('', 'Home');
+	tab.clearMarkers();
+	tab.provider.search = () => [{ x: -114, y: 51 }, { x: 1, y: 2 }];
+	await tab.showOnMap('10 Main St Olds AB Canada', 'Home');
 	finish([{ x: 1, y: 2 }]);
 	await pending;
-	tab.provider.search = async () => { throw new Error('offline'); };
-	await tab.showOnMap('Second', 'Home');
-	assert.deepEqual(notices, ['warning.maps', 'error.maps']);
+	assert.deepEqual(markers, [[51, -114]]);
+	assert.deepEqual(views, [[[51, -114], 6]]);
 });

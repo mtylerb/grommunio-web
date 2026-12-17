@@ -78,7 +78,7 @@ Grommunio.plugins.maps.MapsTab=Ext.extend(Ext.Panel, {
 	 */
 	createGmap: function(coords)
 	{
-		const map = L.map('map' + this.mapID).fitWorld();
+		const map = L.map('map' + this.mapID).setView([48.23185800542299, 16.412903051527447], 13);
 		L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
 			referrerPolicy: 'strict-origin-when-cross-origin',
 			attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -109,7 +109,7 @@ Grommunio.plugins.maps.MapsTab=Ext.extend(Ext.Panel, {
 			return;
 		}
 		if (!record || !record.isOpened()) {
-			this.resetMap();
+			this.clearMarkers();
 			return;
 		}
 		switch (this.itemId)
@@ -118,7 +118,7 @@ Grommunio.plugins.maps.MapsTab=Ext.extend(Ext.Panel, {
 				const fields = ['home_address', 'business_address', 'other_address'];
 				if (contentReset || fields.some((field) => record.isModifiedSinceLastUpdate(field) ||
 					record.isModifiedSinceLastUpdate(field + '_street') || record.isModifiedSinceLastUpdate(field + '_country'))) {
-					this.resetMap();
+					this.clearMarkers();
 					const titles = [_('Home Address'), _('Business Address'), _('Other Address')];
 					fields.forEach((field, index) => {
 						const address = record.get(field);
@@ -132,7 +132,7 @@ Grommunio.plugins.maps.MapsTab=Ext.extend(Ext.Panel, {
 			}
 			case 'abuser':
 				if (contentReset) {
-					this.resetMap();
+					this.clearMarkers();
 					const street = record.get('street_address');
 					const country = record.get('country');
 					const locality = ['state_or_province', 'locality', 'postal_code'].map((field) => record.get(field)).join(' ');
@@ -160,34 +160,24 @@ Grommunio.plugins.maps.MapsTab=Ext.extend(Ext.Panel, {
 		return physicalStreet ? [physicalStreet, locality, country].filter(Boolean).join(' ') : '';
 	},
 
-	resetMap: function()
+	clearMarkers: function()
 	{
 		this.markers.clearLayers();
-		this.map.fitWorld({ animate: false });
 		this.requestGroup = {};
 	},
 
 	showOnMap: async function(query, title)
 	{
+		if (!query) {
+			return;
+		}
 		const group = this.requestGroup;
-		let results;
-		try {
-			results = query ? await this.provider.search({ query }) : [];
-		} catch (error) {
-			if (!this.isDestroyed && group === this.requestGroup) {
-				container.getNotifier().notify('error.maps', title, _('Could not retrieve map data. Check your connection and try again.'));
-			}
-			return;
+		const results = await this.provider.search({ query });
+		if (!this.isDestroyed && group === this.requestGroup && results && results.length) {
+			const coords = [results[0].y, results[0].x];
+			L.marker(coords, { title }).addTo(this.markers).bindPopup(title);
+			this.map.setView(coords, 6);
 		}
-		if (this.isDestroyed || group !== this.requestGroup) {
-			return;
-		}
-		if (!results || !results.length) {
-			container.getNotifier().notify('warning.maps', title, _('This address could not be located on the map.'));
-			return;
-		}
-		L.marker([results[0].y, results[0].x], { title }).addTo(this.markers).bindPopup(title);
-		this.map.fitBounds(this.markers.getBounds(), { maxZoom: 16, animate: false });
 	}
 
 });
