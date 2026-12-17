@@ -1,17 +1,5 @@
-From ea4f796cdfc91cf104d061b99b30ba5a47279c6d Mon Sep 17 00:00:00 2001
-From: Tyler Beckett <tyler@beckett.co>
-Date: Thu, 17 Dec 2026 13:44:52 +0000
-Subject: [PATCH 1/2] Normalize Maps queries, serialize lookups and scope
- markers to the current contact
-
----
- plugins/maps/js/MapsTab.js          | 210 ++++++++++++++++++----------
- plugins/maps/tests/MapsTab.test.cjs | 138 ++++++++++++++++++
- 2 files changed, 277 insertions(+), 71 deletions(-)
- create mode 100644 plugins/maps/tests/MapsTab.test.cjs
-
 diff --git a/plugins/maps/js/MapsTab.js b/plugins/maps/js/MapsTab.js
-index ca1a09450..1a5418aa5 100644
+index ca1a09450..1afaa9857 100644
 --- a/plugins/maps/js/MapsTab.js
 +++ b/plugins/maps/js/MapsTab.js
 @@ -3,6 +3,7 @@
@@ -22,28 +10,6 @@ index ca1a09450..1a5418aa5 100644
  Ext.namespace('Grommunio.plugins.maps');
  
  /**
-@@ -13,10 +14,10 @@ Ext.namespace('Grommunio.plugins.maps');
- * This class is used to create layout of maps tab
- * panel of the contact dialog.
- */
--Grommunio.plugins.maps.MapsTab=Ext.extend(Ext.Panel, {
-+Grommunio.plugins.maps.MapsTab = Ext.extend(Ext.Panel, {
- 
- 	/**
--	 * The leaflet instance on which we can place the
-+	 * The Leaflet map showing contact addresses.
- 	 */
- 	map: undefined,
- 
-@@ -37,7 +38,7 @@ Grommunio.plugins.maps.MapsTab=Ext.extend(Ext.Panel, {
- 		config.plugins = Ext.value(config.plugins, []);
- 		config.plugins.push('grommunio.recordcomponentupdaterplugin');
- 
--		this.mapID = new Date().getUTCMilliseconds();
-+		this.mapID = Ext.id();
- 
- 		Ext.apply(config, {
- 			id: 'map' + this.mapID,
 @@ -49,7 +50,7 @@ Grommunio.plugins.maps.MapsTab=Ext.extend(Ext.Panel, {
  			listeners: {
  				resize: this.resizeMap,
@@ -53,27 +19,19 @@ index ca1a09450..1a5418aa5 100644
  		});
  
  		Grommunio.plugins.maps.MapsTab.superclass.constructor.call(this, config);
-@@ -62,11 +63,12 @@ Grommunio.plugins.maps.MapsTab=Ext.extend(Ext.Panel, {
- 	 * {@link #createGmap} and {@link #markers}.
- 	 * @private
- 	 */
--	onRender: function(...props)
-+	onRender: function()
+@@ -66,7 +67,8 @@ Grommunio.plugins.maps.MapsTab=Ext.extend(Ext.Panel, {
  	{
  		Grommunio.plugins.maps.MapsTab.superclass.onRender.apply(this, arguments);
  		this.map = this.createGmap();
 -		this.provider = new GeoSearch.OpenStreetMapProvider()
 +		this.markers = L.featureGroup().addTo(this.map);
-+		this.provider = new GeoSearch.OpenStreetMapProvider({ params: { limit: 1 } });
++		this.provider = new GeoSearch.OpenStreetMapProvider();
  	},
  
  	/**
-@@ -74,10 +76,11 @@ Grommunio.plugins.maps.MapsTab=Ext.extend(Ext.Panel, {
- 	 * @return {Object} map - leaflet map object.
- 	 * @private
+@@ -76,8 +78,9 @@ Grommunio.plugins.maps.MapsTab=Ext.extend(Ext.Panel, {
  	 */
--	createGmap: function(coords)
-+	createGmap: function()
+ 	createGmap: function(coords)
  	{
 -		const map = L.map('map' + this.mapID).setView([48.23185800542299, 16.412903051527447], 13);
 -		L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -83,29 +41,22 @@ index ca1a09450..1a5418aa5 100644
  			attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
  		}).addTo(map);
  		return map;
-@@ -94,79 +97,144 @@ Grommunio.plugins.maps.MapsTab=Ext.extend(Ext.Panel, {
- 	},
- 
- 	/**
--	 * Load record into maps panel
--	 *
--	 * @param {Grommunio.core.data.IPMRecord} record The record to work with
--	 * @param {Boolean} contentReset force the component to perform a full update of the data.
--	 * @private
-+	 * Normalize only the search string. ContactDetailsParser uses CRLF and NBSP.
-+	 * Keep the original order for international addresses.
+@@ -102,35 +105,30 @@ Grommunio.plugins.maps.MapsTab=Ext.extend(Ext.Panel, {
  	 */
--	update:function(record, contentReset)
-+	normalizeAddress: function(address)
+ 	update:function(record, contentReset)
  	{
 -		// If the record is not opened, we don't care
--		if (!record || !record.isOpened()) {
--			return;
--		}
--		switch (this.itemId)
--		{
--			case 'contact':
--				if (contentReset || record.isModifiedSinceLastUpdate('home_address') || record.isModifiedSinceLastUpdate('business_address') || record.isModifiedSinceLastUpdate('other_address')) {
++		if (!this.map) {
++			return;
++		}
+ 		if (!record || !record.isOpened()) {
++			this.resetMap();
+ 			return;
+ 		}
+ 		switch (this.itemId)
+ 		{
+ 			case 'contact':
+ 				if (contentReset || record.isModifiedSinceLastUpdate('home_address') || record.isModifiedSinceLastUpdate('business_address') || record.isModifiedSinceLastUpdate('other_address')) {
 -					var homeAddress = record.get('home_address');
 -					if (!Ext.isEmpty(homeAddress.trim()))
 -					{
@@ -123,124 +74,37 @@ index ca1a09450..1a5418aa5 100644
 -					{
 -						this.showOnMap(otherAddress, _('Other Address'));
 -					}
-+		return address.replace(/[\r\n,]+/g, ',')
-+			.replace(/\s+/g, ' ')
-+			.replace(/\b(?:p\.? *o\.?|post office) *box(?:\b|(?=\d)) *(?:(?:no\.? *|# *)?(?:[a-z]*\d[\w-]*|[a-z]\b))?/gi, '')
-+			.replace(/\b([a-z]\d[a-z]) *(\d[a-z]\d)\b/gi, (match, first, last) => (first + ' ' + last).toUpperCase())
-+			.split(',')
-+			.map((part) => part.trim().replace(/\s+/g, ' '))
-+			.filter(Boolean)
-+			.join(', ');
-+	},
-+
-+	/**
-+	 * Share a serial queue and a bounded, in-memory cache across Maps tabs.
-+	 * Check generation again after waiting so obsolete jobs never send addresses.
-+	 */
-+	geocoder: {
-+		queue: Promise.resolve(),
-+		cache: new Map(),
-+		nextRequest: 0
-+	},
-+
-+	search: function(query, generation)
-+	{
-+		const geocoder = this.geocoder;
-+		const job = geocoder.queue.then(async () => {
-+			if (generation !== this.generation) {
-+				return;
-+			}
-+			const key = query.toLowerCase();
-+			if (geocoder.cache.has(key)) {
-+				return geocoder.cache.get(key);
-+			}
-+
-+			// Public Nominatim allows at most one request per second.
-+			const delay = geocoder.nextRequest - Date.now();
-+			if (delay > 0) {
-+				await new Promise((resolve) => setTimeout(resolve, delay));
-+			}
-+			if (generation !== this.generation) {
-+				return;
-+			}
-+			geocoder.nextRequest = Date.now() + 1000;
-+			const controller = new AbortController();
-+			const timeout = setTimeout(() => controller.abort(), 15000);
-+			try {
-+				const results = await this.provider.search({ query, signal: controller.signal });
-+				const result = results[0];
-+				if (result && (!Number.isFinite(result.y) || Math.abs(result.y) > 90 ||
-+					!Number.isFinite(result.x) || Math.abs(result.x) > 180)) {
-+					throw new Error('Invalid geocoder coordinates');
++					this.resetMap();
++					const titles = [_('Home Address'), _('Business Address'), _('Other Address')];
++					['home_address', 'business_address', 'other_address'].forEach((field, index) => {
++						const address = record.get(field);
++						if (address && address.trim()) {
++							this.showOnMap(this.contactQuery(address, record.get(field + '_country')), titles[index]);
++						}
++					});
  				}
--				break;
--			case 'abuser':
--				if (contentReset) {
--					var abContactAddress = record.get('street_address') + ' ' +
--						record.get('state_or_province') + ' ' +
--						record.get('locality')+' '+
--						record.get('postal_code')+' '+
--						record.get('country');
--					if (!Ext.isEmpty(abContactAddress.trim()))
--					{
--						this.showOnMap(abContactAddress, _('Address'));
--					}
-+				const coords = result ? [result.y, result.x] : null;
-+				if (geocoder.cache.size >= 100) {
-+					geocoder.cache.delete(geocoder.cache.keys().next().value);
- 				}
--				break;
-+				geocoder.cache.set(key, coords);
-+				return coords;
-+			} finally {
-+				clearTimeout(timeout);
-+			}
-+		});
-+		// A failed request must not block subsequent searches.
-+		geocoder.queue = job.catch(Ext.emptyFn);
-+		return job;
-+	},
-+
-+	update: function(record, contentReset)
-+	{
-+		if (!this.map) {
-+			return;
-+		}
-+		const contact = this.itemId === 'contact';
-+		const fields = contact ? ['home_address', 'business_address', 'other_address']
-+			: ['street_address', 'locality', 'state_or_province', 'postal_code', 'country'];
-+		const opened = record && record.isOpened();
-+		if (opened && !contentReset && record === this.currentRecord &&
-+			!fields.some((field) => record.isModifiedSinceLastUpdate(field))) {
-+			return;
-+		}
-+
-+		this.currentRecord = opened ? record : null;
-+		this.generation = {};
-+		this.markers.clearLayers();
-+		this.map.stop().fitWorld({ animate: false });
-+		if (!opened) {
-+			return;
-+		}
-+
-+		const addresses = fields.map((field) => record.get(field) || '');
-+		if (contact) {
-+			const titles = [_('Home Address'), _('Business Address'), _('Other Address')];
-+			addresses.forEach((address, index) => this.showOnMap(address, titles[index]));
-+		} else {
-+			this.showOnMap(addresses.filter(Boolean).join(', '), _('Address'));
- 		}
+ 				break;
+ 			case 'abuser':
+ 				if (contentReset) {
++					this.resetMap();
+ 					var abContactAddress = record.get('street_address') + ' ' +
+ 						record.get('state_or_province') + ' ' +
+ 						record.get('locality')+' '+
+@@ -146,24 +144,61 @@ Grommunio.plugins.maps.MapsTab=Ext.extend(Ext.Panel, {
  	},
  
--	/**
+ 	/**
 -	 * The main address coding function.
 -	 * Shows leaflet map and puts markers on the coordinates
 -	 * where contacts' addresses are.
 -	 * @param {String} address - the address to convert to coordinates and to put marker
 -	 * @param {String} title (optional) - The title for the marker
 -	 * @private
--	 */
- 	showOnMap: async function(address, title)
++	 * Only normalize the query copy. A populated country field takes precedence
++	 * over inference from the formatted contact address.
+ 	 */
+-	showOnMap: async function(address, title)
++	contactQuery: function(address, country)
  	{
 -			if(this.map && this.provider) {
 -				const results = await this.provider.search({ query: address }) || [];
@@ -250,52 +114,65 @@ index ca1a09450..1a5418aa5 100644
 -						.bindPopup(title);
 -					this.map.setView(coords, 6)
 -				}
-+		if (!address.trim()) {
-+			return;
++		const parts = address.split(/[,\r\n]+/).map((part) => part.trim()).filter(Boolean);
++		const formatted = parts.join(', ');
++		const postal = /\b([ABCEGHJKLMNPRSTVXY]\d[ABCEGHJKLMNPRSTVWXYZ])\s*(\d[ABCEGHJKLMNPRSTVWXYZ]\d)$/i;
++		const canadianProvince = /\b(AB|BC|MB|NB|NL|NS|NT|NU|ON|PE|QC|SK|YT)[\s,]+$/i;
++		const provinceAndPostal = postal.test(formatted) && canadianProvince.test(formatted.replace(postal, ''));
++		const countryName = (country || '').trim();
++		const canadian = countryName ? /^(Canada|CA|CAN)$/i.test(countryName)
++			: /(?:^|, )Canada$/i.test(formatted) || provinceAndPostal;
++		if (!canadian) {
++			return address;
 +		}
-+		const generation = this.generation;
-+		const query = this.normalizeAddress(address);
-+		let coords;
++
++		// Match complete mailing components only. Keep rural routes and civic units.
++		const box = /^(?:P\.?\s*O\.?|Post Office)\s*Box\s*#?\s*\d+[A-Z]?(?:\s+STN\s+[A-Z0-9])?$/i;
++		const remaining = parts.filter((part) => !box.test(part));
++		if (remaining.length < parts.length && remaining.every((part) => /^Canada$/i.test(part))) {
++			return '';
++		}
++		return remaining.map((part) => part.replace(/\s+/g, ' ')
++			.replace(postal, (match, first, lastThree) => (first + ' ' + lastThree).toUpperCase())).join(', ');
++	},
++
++	resetMap: function()
++	{
++		this.markers.clearLayers();
++		this.map.fitWorld({ animate: false });
++		this.requestGroup = {};
++	},
++
++	showOnMap: async function(query, title)
++	{
++		const group = this.requestGroup;
++		let results;
 +		try {
-+			coords = query && await this.search(query, generation);
++			results = query ? await this.provider.search({ query }) : [];
 +		} catch (error) {
-+			if (generation === this.generation) {
++			if (!this.isDestroyed && group === this.requestGroup) {
 +				container.getNotifier().notify('error.maps', title, _('Could not retrieve map data. Check your connection and try again.'));
  			}
--	}
 +			return;
 +		}
-+		if (generation !== this.generation) {
++		if (this.isDestroyed || group !== this.requestGroup) {
 +			return;
 +		}
-+		if (!coords) {
++		if (!results || !results.length) {
 +			container.getNotifier().notify('warning.maps', title, _('This address could not be located on the map.'));
 +			return;
 +		}
++		L.marker([results[0].y, results[0].x], { title }).addTo(this.markers).bindPopup(title);
++		this.map.fitBounds(this.markers.getBounds(), { maxZoom: 16, animate: false });
+ 	}
  
-+		L.marker(coords, { title }).bindPopup(title).addTo(this.markers);
-+		this.map.fitBounds(this.markers.getBounds(), { maxZoom: 16, padding: [24, 24], animate: false });
-+	},
-+
-+	onDestroy: function()
-+	{
-+		this.generation = null;
-+		if (this.map) {
-+			this.map.remove();
-+			this.map = null;
-+		}
-+		Grommunio.plugins.maps.MapsTab.superclass.onDestroy.call(this);
-+	}
  });
- 
--//registration
- Ext.reg('maps.contactmapstab', Grommunio.plugins.maps.MapsTab);
 diff --git a/plugins/maps/tests/MapsTab.test.cjs b/plugins/maps/tests/MapsTab.test.cjs
 new file mode 100644
-index 000000000..291ec2b37
+index 000000000..bffcda2c3
 --- /dev/null
 +++ b/plugins/maps/tests/MapsTab.test.cjs
-@@ -0,0 +1,138 @@
+@@ -0,0 +1,77 @@
 +// SPDX-License-Identifier: AGPL-3.0-or-later
 +
 +const assert = require('node:assert/strict');
@@ -303,407 +180,73 @@ index 000000000..291ec2b37
 +const { test } = require('node:test');
 +const vm = require('node:vm');
 +
-+function setup()
-+{
-+	const notices = [];
-+	const calls = [];
-+	let now = 0;
-+	const context = {
-+		Grommunio: { plugins: { maps: {} }, core: {}, onReady() {} },
-+		Ext: { namespace() {}, reg() {}, emptyFn() {}, extend: (_, prototype) => prototype },
-+		_: text => text,
-+		container: { getNotifier: () => ({ notify: (...args) => notices.push(args) }) },
-+		AbortController,
-+		Date: { now: () => now },
-+		setTimeout(callback, delay) {
-+			if (delay <= 1000) {
-+				now += delay;
-+				callback();
-+			}
-+		},
-+		clearTimeout() {},
-+		L: {
-+			marker: coords => ({
-+				bindPopup() { return this; },
-+				addTo(group) { group.points.push(Array.from(coords)); }
-+			})
-+		}
-+	};
-+	vm.runInNewContext(readFileSync(process.env.MAPS_JS || __dirname + '/../js/MapsTab.js', 'utf8'), context);
-+	const prototype = context.Grommunio.plugins.maps.MapsTab;
-+	function panel(itemId = 'contact')
-+	{
-+		return Object.assign(Object.create(prototype), {
-+			itemId,
-+			markers: {
-+				clearLayers() { this.points = []; },
-+				getBounds() { return this.points.slice(); }
-+			},
-+			map: {
-+				stop() { return this; },
-+				fitWorld() { this.view = []; },
-+				fitBounds(points, options) { this.view = points; this.zoom = options.maxZoom; }
-+			},
-+			provider: {
-+				search({ query }) {
-+					calls.push([query, now]);
-+					if (query === 'Offline') {
-+						throw new Error('offline');
-+					}
-+					return query === 'Unknown' ? [] : [{ x: calls.length, y: 0 }];
-+				}
-+			}
-+		});
-+	}
-+	return { panel, calls, notices, drain: () => prototype.geocoder.queue };
-+}
++const context = {
++	Grommunio: { core: {}, plugins: { maps: {} }, onReady() {} },
++	Ext: { namespace() {}, reg() {}, extend: (_, methods) => methods },
++	_: text => text
++};
++vm.runInNewContext(readFileSync(process.env.MAPS_JS || __dirname + '/../js/MapsTab.js', 'utf8'), context);
++const maps = context.Grommunio.plugins.maps.MapsTab;
 +
-+function record(fields)
-+{
-+	return { isOpened: () => true, get: key => fields[key] };
-+}
-+
-+test('normalizes query copies and fits only successful markers', async () => {
-+	const { panel, calls, notices, drain } = setup();
-+	const tab = panel();
-+	const fields = Object.freeze({
-+		home_address: 'P.O. Box 12\r\n1 Rue du Port\nMontréal\u00a0QC h2x1y4\nCanada',
-+		business_address: '5 Main St, PO Box #42, Albany NY 12207-1234, USA',
-+		other_address: 'Unknown'
-+	});
-+	tab.update(record(fields), true);
-+	await drain();
-+	assert.deepEqual(calls, [
-+		['1 Rue du Port, Montréal QC H2X 1Y4, Canada', 0],
-+		['5 Main St, Albany NY 12207-1234, USA', 1000],
-+		['Unknown', 2000]
-+	]);
-+	assert.deepEqual(tab.map.view, [[0, 1], [0, 2]]);
-+	assert.equal(tab.map.zoom, 16);
-+	assert.equal(notices[0][0], 'warning.maps');
-+	tab.update(record({ home_address: 'Post Office Box 123' }), true);
-+	await drain();
-+	assert.deepEqual(tab.map.view, []);
-+	assert.equal(calls.length, 3);
-+	assert.equal(notices.length, 2);
-+});
-+
-+test('shares cache and request spacing, retries errors and evicts old entries', async () => {
-+	const { panel, calls, notices, drain } = setup();
-+	const tab = panel('abuser');
-+	tab.update(record({ street_address: 'Straße 12', locality: 'Köln', country: 'Deutschland' }), true);
-+	const other = panel();
-+	other.update(record({ home_address: 'Straße 12, Köln, Deutschland', business_address: 'Offline' }), true);
-+	await drain();
-+	assert.deepEqual(calls, [['Straße 12, Köln, Deutschland', 0], ['Offline', 1000]]);
-+	assert.equal(notices[0][0], 'error.maps');
-+	await other.showOnMap('Offline', 'Address');
-+	assert.equal(calls.length, 3);
-+	for (let i = 0; i < 100; i++) {
-+		await other.search(String(i), other.generation);
-+	}
-+	assert.equal(other.geocoder.cache.size, 100);
-+	assert.equal(other.geocoder.cache.has('straße 12, köln, deutschland'), false);
-+});
-+
-+test('discard late responses and skip old queued addresses', async () => {
-+	const { panel, notices, drain } = setup();
-+	const tab = panel();
-+	let finish;
-+	const queries = [];
-+	tab.provider.search = ({ query }) => {
-+		queries.push(query);
-+		return new Promise(resolve => { finish = resolve; });
-+	};
-+	tab.update(record({ home_address: 'Old', other_address: 'Skipped' }), true);
-+	await Promise.resolve();
-+	tab.update(record({ home_address: 'New' }), true);
-+	finish([{ x: 1, y: 2 }]);
-+	await new Promise(resolve => setImmediate(resolve));
-+	finish([{ x: 3, y: 4 }]);
-+	await drain();
-+	assert.deepEqual(queries, ['Old', 'New']);
-+	assert.deepEqual(tab.map.view, [[4, 3]]);
-+	assert.deepEqual(notices, []);
-+});
-+
-+test('keeps international ordering, inline streets and postal codes', () => {
-+	const tab = setup().panel();
-+	assert.equal(tab.normalizeAddress('P O Box 42 10 Main St\nBoston MA 02110'), '10 Main St, Boston MA 02110');
-+	assert.equal(tab.normalizeAddress('10115 Berlin\r\nDeutschland'), '10115 Berlin, Deutschland');
-+	assert.equal(tab.normalizeAddress('〒100-0001 東京都千代田区'), '〒100-0001 東京都千代田区');
-+	assert.equal(tab.normalizeAddress('PO Box123, P.O. Box No. 42'), '');
-+});
--- 
-2.56.1
-
-
-From b60ba0a8067b05a588497b2de8bb1bc09ed650c8 Mon Sep 17 00:00:00 2001
-From: Tyler Beckett <tyler@beckett.co>
-Date: Thu, 17 Dec 2026 14:31:41 +0000
-Subject: [PATCH 2/2] Bound Maps lookup waits, expire misses and refresh
- Leaflet on tab activation
-
----
- plugins/maps/js/MapsTab.js          |  28 ++++--
- plugins/maps/tests/MapsTab.test.cjs | 147 ++++++++++++++++++++++++++--
- 2 files changed, 163 insertions(+), 12 deletions(-)
-
-diff --git a/plugins/maps/js/MapsTab.js b/plugins/maps/js/MapsTab.js
-index 1a5418aa5..eb1b46159 100644
---- a/plugins/maps/js/MapsTab.js
-+++ b/plugins/maps/js/MapsTab.js
-@@ -49,6 +49,7 @@ Grommunio.plugins.maps.MapsTab = Ext.extend(Ext.Panel, {
- 			//proper body style for rendering maps
- 			listeners: {
- 				resize: this.resizeMap,
-+				activate: this.resizeMap,
- 				scope: this
- 			}
- 		});
-@@ -104,7 +105,7 @@ Grommunio.plugins.maps.MapsTab = Ext.extend(Ext.Panel, {
- 	{
- 		return address.replace(/[\r\n,]+/g, ',')
- 			.replace(/\s+/g, ' ')
--			.replace(/\b(?:p\.? *o\.?|post office) *box(?:\b|(?=\d)) *(?:(?:no\.? *|# *)?(?:[a-z]*\d[\w-]*|[a-z]\b))?/gi, '')
-+			.replace(/\b(?:p\.? *o\.?|post office) *box(?:\b|(?=\d)) *(?:(?:no\.? *|# *)?(?:[a-z]*\d[\w-]*|[a-z]\b))?(?: +stn +[a-z0-9]\b)?/gi, '')
- 			.replace(/\b([a-z]\d[a-z]) *(\d[a-z]\d)\b/gi, (match, first, last) => (first + ' ' + last).toUpperCase())
- 			.split(',')
- 			.map((part) => part.trim().replace(/\s+/g, ' '))
-@@ -130,8 +131,12 @@ Grommunio.plugins.maps.MapsTab = Ext.extend(Ext.Panel, {
- 				return;
- 			}
- 			const key = query.toLowerCase();
--			if (geocoder.cache.has(key)) {
--				return geocoder.cache.get(key);
-+			const cached = geocoder.cache.get(key);
-+			if (cached && cached.expires > Date.now()) {
-+				return cached.coords;
-+			}
-+			if (cached) {
-+				geocoder.cache.delete(key);
- 			}
- 
- 			// Public Nominatim allows at most one request per second.
-@@ -144,9 +149,19 @@ Grommunio.plugins.maps.MapsTab = Ext.extend(Ext.Panel, {
- 			}
- 			geocoder.nextRequest = Date.now() + 1000;
- 			const controller = new AbortController();
--			const timeout = setTimeout(() => controller.abort(), 15000);
-+			// Bound the queue wait even if the provider ignores cancellation.
-+			let timeout;
-+			const deadline = new Promise((resolve, reject) => {
-+				timeout = setTimeout(() => {
-+					reject(new Error('Geocoding timed out'));
-+					controller.abort();
-+				}, 15000);
-+			});
- 			try {
--				const results = await this.provider.search({ query, signal: controller.signal });
-+				const results = await Promise.race([
-+					this.provider.search({ query, signal: controller.signal }),
-+					deadline
-+				]);
- 				const result = results[0];
- 				if (result && (!Number.isFinite(result.y) || Math.abs(result.y) > 90 ||
- 					!Number.isFinite(result.x) || Math.abs(result.x) > 180)) {
-@@ -156,7 +171,8 @@ Grommunio.plugins.maps.MapsTab = Ext.extend(Ext.Panel, {
- 				if (geocoder.cache.size >= 100) {
- 					geocoder.cache.delete(geocoder.cache.keys().next().value);
- 				}
--				geocoder.cache.set(key, coords);
-+				// Retry misses after five minutes on the next user lookup.
-+				geocoder.cache.set(key, { coords, expires: coords ? Infinity : Date.now() + 300000 });
- 				return coords;
- 			} finally {
- 				clearTimeout(timeout);
-diff --git a/plugins/maps/tests/MapsTab.test.cjs b/plugins/maps/tests/MapsTab.test.cjs
-index 291ec2b37..06b328197 100644
---- a/plugins/maps/tests/MapsTab.test.cjs
-+++ b/plugins/maps/tests/MapsTab.test.cjs
-@@ -10,20 +10,32 @@ function setup()
- 	const notices = [];
- 	const calls = [];
- 	let now = 0;
-+	let deadline;
-+	const notifier = {};
-+	const core = { plugins: {}, ui: { notifier: {} } };
- 	const context = {
--		Grommunio: { plugins: { maps: {} }, core: {}, onReady() {} },
--		Ext: { namespace() {}, reg() {}, emptyFn() {}, extend: (_, prototype) => prototype },
-+		Grommunio: { plugins: { maps: {} }, core, onReady() {} },
-+		Ext: { apply: Object.assign, id: () => 1, value: (value, fallback) => value ?? fallback,
-+			namespace() {}, reg() {}, preg() {}, isDefined: value => value !== undefined, emptyFn() {}, extend: (_, prototype) => prototype },
- 		_: text => text,
--		container: { getNotifier: () => ({ notify: (...args) => notices.push(args) }) },
-+		container: {
-+			getNotifier: () => notifier,
-+			getSettingsModel: () => ({ get: path => path.endsWith('/default') ? 'test' : undefined })
-+		},
-+		URL, URLSearchParams,
- 		AbortController,
- 		Date: { now: () => now },
- 		setTimeout(callback, delay) {
-+			if (delay === 15000) {
-+				deadline = callback;
-+				return callback;
-+			}
- 			if (delay <= 1000) {
- 				now += delay;
- 				callback();
- 			}
- 		},
--		clearTimeout() {},
-+		clearTimeout(id) { if (deadline === id) deadline = null; },
- 		L: {
- 			marker: coords => ({
- 				bindPopup() { return this; },
-@@ -31,8 +43,17 @@ function setup()
- 			})
- 		}
- 	};
--	vm.runInNewContext(readFileSync(process.env.MAPS_JS || __dirname + '/../js/MapsTab.js', 'utf8'), context);
-+	vm.createContext(context);
-+	for (const path of ['../js/external/geosearch.umd.js',
-+		'../../../client/grommunio/core/plugins/RecordComponentUpdaterPlugin.js',
-+		'../../../client/grommunio/core/ui/notifier/Notifier.js']) {
-+		vm.runInContext(readFileSync(__dirname + '/' + path, 'utf8'), context);
-+	}
-+	Object.assign(notifier, core.ui.notifier.Notifier, { availablePlugins: {} });
-+	notifier.registerPlugin('test', { notify: (...args) => notices.push(args) });
-+	vm.runInContext(readFileSync(process.env.MAPS_JS || __dirname + '/../js/MapsTab.js', 'utf8'), context);
- 	const prototype = context.Grommunio.plugins.maps.MapsTab;
-+	prototype.superclass = { constructor(config) { Object.assign(this, config); }, onRender() {}, onDestroy() {} };
- 	function panel(itemId = 'contact')
- 	{
- 		return Object.assign(Object.create(prototype), {
-@@ -57,7 +78,8 @@ function setup()
- 			}
- 		});
- 	}
--	return { panel, calls, notices, drain: () => prototype.geocoder.queue };
-+	return { panel, calls, notices, context, advance: ms => { now += ms; },
-+		timeout: () => deadline(), drain: () => prototype.geocoder.queue };
- }
- 
- function record(fields)
-@@ -136,3 +158,116 @@ test('keeps international ordering, inline streets and postal codes', () => {
- 	assert.equal(tab.normalizeAddress('〒100-0001 東京都千代田区'), '〒100-0001 東京都千代田区');
- 	assert.equal(tab.normalizeAddress('PO Box123, P.O. Box No. 42'), '');
- });
-+
-+test('bundled GeoSearch forwards abort and a stalled fetch cannot block another panel', async () => {
-+	const { context, panel, timeout, notices, drain } = setup();
-+	const stalled = panel();
-+	const next = panel();
-+	let signal;
-+	context.fetch = (url, options) => {
-+		signal = options.signal;
-+		return new Promise(() => {}); // Deliberately ignore cancellation.
-+	};
-+	stalled.provider = new context.GeoSearch.OpenStreetMapProvider();
-+	stalled.update(record({ home_address: 'Delayed' }), true);
-+	next.update(record({ home_address: 'Next' }), true);
-+	await new Promise(resolve => setImmediate(resolve));
-+	assert.equal(signal.aborted, false);
-+	timeout();
-+	assert.equal(signal.aborted, true);
-+	await drain();
-+	assert.deepEqual(next.map.view, [[0, 1]]);
-+	assert.equal(notices.length, 1);
-+	assert.deepEqual(notices[0].slice(0, 2), ['error.maps', 'Home Address']);
-+	assert.equal(stalled.geocoder.cache.has('delayed'), false);
-+});
-+
-+test('record updater delivers initial contact after render, switches and reactivates', async () => {
-+	const { context, panel, drain, notices } = setup();
-+	const tab = panel();
-+	tab.constructor({});
-+	const map = tab.map;
-+	let resized = false;
-+	map.invalidateSize = () => { resized = true; };
-+	const events = {};
-+	const rootEvents = {};
-+	const first = record({ home_address: 'First' });
-+	const second = record({ home_address: 'Second' });
-+	const root = { recordComponentPlugin: { getActiveRecord: () => first } };
-+	tab.rootContainer = root;
-+	tab.layout = {};
-+	tab.on = (event, fn, scope) => { events[event] = fn.bind(scope); };
-+	tab.mon = (target, handlers) => Object.assign(rootEvents, handlers);
-+	tab.map = null;
-+	tab.createGmap = () => map;
-+	context.L.featureGroup = () => ({ addTo: () => tab.markers });
-+	const updater = Object.create(context.Grommunio.core.plugins.RecordComponentUpdaterPlugin);
-+	updater.init(tab);
-+	tab.update(first, true);
-+	tab.onRender();
-+	let requests = 0;
-+	context.fetch = async () => {
-+		requests++;
-+		return { json: async () => [{ lat: '50', lon: String(requests), boundingbox: [49, 51, 0, 3] }] };
-+	};
-+	events.afterlayout();
-+	await drain();
-+	assert.deepEqual(map.view, [[50, 1]]);
-+	rootEvents.setrecord.call(updater, root, second);
-+	await drain();
-+	assert.deepEqual(map.view, [[50, 2]]);
-+	tab.listeners.activate.call(tab.listeners.scope);
-+	assert.equal(resized, true);
-+	assert.deepEqual(map.view, [[50, 2]]);
-+	rootEvents.activate.call(updater, root);
-+	await drain();
-+	assert.deepEqual(map.view, [[50, 2]]);
-+	assert.equal(requests, 2);
-+	assert.deepEqual(notices, []);
-+});
-+
-+test('destroy during a request removes the map and suppresses late notifications', async () => {
-+	const { panel, drain, notices } = setup();
-+	const tab = panel();
-+	let removed = false;
-+	let fail;
-+	tab.map.remove = () => { removed = true; };
-+	tab.provider.search = () => new Promise((resolve, reject) => { fail = reject; });
-+	tab.update(record({ home_address: 'Active' }), true);
-+	await Promise.resolve();
-+	tab.onDestroy();
-+	fail(new Error('offline'));
-+	await drain();
-+	assert.equal(removed, true);
-+	assert.equal(tab.map, null);
-+	assert.deepEqual(notices, []);
-+});
-+
-+test('misses expire after five minutes and reach the default notifier', async () => {
-+	const { panel, advance, calls, notices } = setup();
-+	const tab = panel();
-+	await tab.showOnMap('Unknown', 'Address');
-+	advance(299999);
-+	await tab.showOnMap('Unknown', 'Address');
-+	assert.equal(calls.length, 1);
-+	advance(1);
-+	await tab.showOnMap('Unknown', 'Address');
-+	assert.equal(calls.length, 2);
-+	assert.deepEqual(notices[0].slice(0, 2), ['warning.maps', 'Address']);
-+});
-+
-+test('preserves rural routes, civic numbers and units alongside mailing addresses', () => {
-+	const tab = setup().panel();
-+	for (const [address, expected] of [
-+		['PO Box 36 STN A', ''],
-+		['P.O. Box #123', ''],
-+		['RR 2 Site 4 Comp 5\nOlds AB t4h1p3', 'RR 2 Site 4 Comp 5, Olds AB T4H 1P3'],
-+		['PO Box 20\n12345 Township Road 512\nAlberta', '12345 Township Road 512, Alberta'],
-+		['52101 Range Road 220, PO Box 76, Sherwood Park AB', '52101 Range Road 220, Sherwood Park AB'],
-+		['Apt 4B, 22 Main St, P.O. Box 8', 'Apt 4B, 22 Main St'],
-+		['Suite 200, 123-456 Centre St', 'Suite 200, 123-456 Centre St'],
-+		['Rural Route 3, Box 17', 'Rural Route 3, Box 17']
++test('Canadian queries retain civic, rural and unit details', () => {
++	for (const [input, country, expected] of [
++		['P.O. Box 43\r\n12345 Township Road 512\r\nOlds\u00a0AB t4h1p3\nCanada', '', '12345 Township Road 512, Olds AB T4H 1P3, Canada'],
++		['52101 Range Road 220, PO Box 76, Sherwood Park AB t8a1a1', '', '52101 Range Road 220, Sherwood Park AB T8A 1A1'],
++		['RR 2 Site 4 Box 5, Olds, AB, t4h1p3', '', 'RR 2 Site 4 Box 5, Olds, AB, T4H 1P3'],
++		['Apt 4B, 22 Main St, PO Box #8', 'CA', 'Apt 4B, 22 Main St'],
++		['Suite 200, 123-456 Centre St, PO Box 36 STN A', 'Canada', 'Suite 200, 123-456 Centre St'],
++		['PO Box 27', 'Canada', ''],
++		['PO Box 27\nCanada', '', ''],
++		['12 Box Street, PO Box 9 10 Main St', 'Canada', '12 Box Street, PO Box 9 10 Main St']
 +	]) {
-+		assert.equal(tab.normalizeAddress(address), expected);
++		assert.equal(maps.contactQuery(input, country), expected);
 +	}
 +});
--- 
-2.56.1
-
++
++test('foreign and ambiguous addresses pass through byte for byte', () => {
++	for (const [input, country] of [
++		['PO Box 8\r\nAlbany  NY 12207-1234\nUSA', 'US'],
++		['P.O. Box 42\nLondon SW1A 1AA', 'United Kingdom'],
++		['Post Office Box 1, 10115 Berlin\nDeutschland', ''],
++		['〒100-0001 東京都千代田区', ''],
++		['PO Box 27', ''],
++		['PO Box 8\nLos Angeles, CA', ''],
++		['PO Box 8\nAB d1d1d1', ''],
++		['PO Box 8\nAB t4h1p3', 'Australia'],
++		['Box Road, t4h1p3', '']
++	]) {
++		assert.equal(maps.contactQuery(input, country), input);
++	}
++});
++
++test('contact update uses each country independently and leaves stored fields intact', () => {
++	const fields = Object.freeze({
++		home_address: 'PO Box 1\nMontréal QC h2x1y4', home_address_country: 'Canada',
++		business_address: 'PO Box 2\nSydney NSW 2000', business_address_country: 'Australia'
++	});
++	const queries = [];
++	const tab = Object.assign(Object.create(maps), {
++		itemId: 'contact', map: {}, resetMap() {}, showOnMap: query => queries.push(query)
++	});
++	tab.update({ isOpened: () => true, get: key => fields[key] }, true);
++	assert.deepEqual(queries, ['Montréal QC H2X 1Y4', fields.business_address]);
++});
++
++test('late results cannot replace the neutral view of an unresolved contact', async () => {
++	const notices = [];
++	context.container = { getNotifier: () => ({ notify: category => notices.push(category) }) };
++	let finish;
++	const tab = Object.assign(Object.create(maps), {
++		map: { fitWorld() {} }, markers: { clearLayers() {} },
++		provider: { search: () => new Promise(resolve => { finish = resolve; }) }
++	});
++	tab.resetMap();
++	const pending = tab.showOnMap('First', 'Home');
++	tab.resetMap();
++	await tab.showOnMap('', 'Home');
++	finish([{ x: 1, y: 2 }]);
++	await pending;
++	tab.provider.search = async () => { throw new Error('offline'); };
++	await tab.showOnMap('Second', 'Home');
++	assert.deepEqual(notices, ['warning.maps', 'error.maps']);
++});
