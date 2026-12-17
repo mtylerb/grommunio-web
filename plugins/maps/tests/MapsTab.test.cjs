@@ -13,48 +13,58 @@ const context = {
 vm.runInNewContext(readFileSync(process.env.MAPS_JS || __dirname + '/../js/MapsTab.js', 'utf8'), context);
 const maps = context.Grommunio.plugins.maps.MapsTab;
 
-test('Canadian queries retain civic, rural and unit details', () => {
-	for (const [input, country, expected] of [
-		['P.O. Box 43\r\n12345 Township Road 512\r\nOlds\u00a0AB t4h1p3\nCanada', '', '12345 Township Road 512, Olds AB T4H 1P3, Canada'],
-		['52101 Range Road 220, PO Box 76, Sherwood Park AB t8a1a1', '', '52101 Range Road 220, Sherwood Park AB T8A 1A1'],
-		['RR 2 Site 4 Box 5, Olds, AB, t4h1p3', '', 'RR 2 Site 4 Box 5, Olds, AB, T4H 1P3'],
-		['Apt 4B, 22 Main St, PO Box #8', 'CA', 'Apt 4B, 22 Main St'],
-		['Suite 200, 123-456 Centre St, PO Box 36 STN A', 'Canada', 'Suite 200, 123-456 Centre St'],
-		['PO Box 27', 'Canada', ''],
-		['PO Box 27\nCanada', '', ''],
-		['12 Box Street, PO Box 9 10 Main St', 'Canada', '12 Box Street, PO Box 9 10 Main St']
+// Expected street values follow the Admin Web mapLocation examples.
+test('Canadian PO Box lines leave only the physical street for geocoding', () => {
+	for (const [street, physical] of [
+		['PO Box 12\n52101 Range Road 220', '52101 Range Road 220'],
+		['  Suite 4 \r\n P.O. Box # 42A \r\n\r\n 123 Township Road 512 ', 'Suite 4, 123 Township Road 512'],
+		['Post Office Box 8\nRR 2 Site 4 Box 5\nP O Box 9', 'RR 2 Site 4 Box 5'],
+		['p.o. box 1b\nApt 2, 10 Main St', 'Apt 2, 10 Main St'],
+		['PO Box 123', ''],
+		['  Post  Office Box #7 \r\n\nP. O. Box 8A', '']
 	]) {
-		assert.equal(maps.contactQuery(input, country), expected);
+		const locality = 'Olds AB t4h1p3';
+		const original = street + ' ' + locality + ' Canada';
+		const expected = physical ? physical + ' ' + locality + ' Canada' : '';
+		assert.equal(maps.mapQuery(original, street, locality, 'Canada'), expected);
 	}
 });
 
-test('foreign and ambiguous addresses pass through byte for byte', () => {
-	for (const [input, country] of [
-		['PO Box 8\r\nAlbany  NY 12207-1234\nUSA', 'US'],
-		['P.O. Box 42\nLondon SW1A 1AA', 'United Kingdom'],
-		['Post Office Box 1, 10115 Berlin\nDeutschland', ''],
-		['〒100-0001 東京都千代田区', ''],
-		['PO Box 27', ''],
-		['PO Box 8\nLos Angeles, CA', ''],
-		['PO Box 8\nAB d1d1d1', ''],
-		['PO Box 8\nAB t4h1p3', 'Australia'],
-		['Box Road, t4h1p3', '']
-	]) {
-		assert.equal(maps.contactQuery(input, country), input);
+test('only the exact country and complete street lines trigger removal', () => {
+	for (const country of ['CA', 'CAN', 'canada', 'Australia', '', undefined]) {
+		const address = 'PO Box 8\r\nOlds AB t4h1p3\r\nCanada';
+		assert.equal(maps.mapQuery(address, 'PO Box 8', 'Olds', country), address);
+	}
+	for (const street of ['PO Box 8, 10 Main St', 'PO Box 8 STN A', 'POBox 8', 'Box 17',
+		'PO Box8', 'PO Box 3 #2', '  10 Main St\nSuite 2', undefined]) {
+		const address = (street || '') + '\r\nOlds\u00a0AB t4h1p3\r\nCanada';
+		assert.equal(maps.mapQuery(address, street, 'Olds', 'Canada'), address);
 	}
 });
 
-test('contact update uses each country independently and leaves stored fields intact', () => {
-	const fields = Object.freeze({
-		home_address: 'PO Box 1\nMontréal QC h2x1y4', home_address_country: 'Canada',
-		business_address: 'PO Box 2\nSydney NSW 2000', business_address_country: 'Australia'
-	});
+test('contact and directory box-only streets never reach the provider, even with a locality', async () => {
 	const queries = [];
+	const notices = [];
+	context.container = { getNotifier: () => ({ notify: category => notices.push(category) }) };
 	const tab = Object.assign(Object.create(maps), {
-		itemId: 'contact', map: {}, resetMap() {}, showOnMap: query => queries.push(query)
+		itemId: 'contact', map: { fitWorld() {} }, markers: { clearLayers() {} },
+		provider: { search: ({ query }) => { queries.push(query); return []; } }
 	});
-	tab.update({ isOpened: () => true, get: key => fields[key] }, true);
-	assert.deepEqual(queries, ['Montréal QC H2X 1Y4', fields.business_address]);
+	const update = fields => tab.update({ isOpened: () => true, get: key => fields[key] }, true);
+	const fields = Object.freeze({
+		home_address: 'PO Box 1\nOlds AB\nCanada', home_address_street: 'PO Box 1',
+		home_address_city: 'Olds', home_address_state: 'AB', home_address_country: 'Canada',
+		business_address: 'PO Box 2\r\nSydney NSW 2000', business_address_street: 'PO Box 2',
+		business_address_country: 'Australia',
+		other_address: 'PO Box 3\n10 Main St\nOlds AB\nCanada', other_address_street: 'PO Box 3\n10 Main St',
+		other_address_city: 'Olds', other_address_state: 'AB', other_address_country: 'Canada'
+	});
+	update(fields);
+	await Promise.resolve();
+	tab.itemId = 'abuser';
+	update({ street_address: 'Post Office Box 4', country: 'Canada', locality: 'Olds' });
+	assert.deepEqual(queries, [fields.business_address, '10 Main St Olds AB Canada']);
+	assert.equal(notices.length, 4);
 });
 
 test('late results cannot replace the neutral view of an unresolved contact', async () => {

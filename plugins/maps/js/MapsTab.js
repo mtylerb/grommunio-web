@@ -114,29 +114,31 @@ Grommunio.plugins.maps.MapsTab=Ext.extend(Ext.Panel, {
 		}
 		switch (this.itemId)
 		{
-			case 'contact':
-				if (contentReset || record.isModifiedSinceLastUpdate('home_address') || record.isModifiedSinceLastUpdate('business_address') || record.isModifiedSinceLastUpdate('other_address')) {
+			case 'contact': {
+				const fields = ['home_address', 'business_address', 'other_address'];
+				if (contentReset || fields.some((field) => record.isModifiedSinceLastUpdate(field) ||
+					record.isModifiedSinceLastUpdate(field + '_street') || record.isModifiedSinceLastUpdate(field + '_country'))) {
 					this.resetMap();
 					const titles = [_('Home Address'), _('Business Address'), _('Other Address')];
-					['home_address', 'business_address', 'other_address'].forEach((field, index) => {
+					fields.forEach((field, index) => {
 						const address = record.get(field);
 						if (address && address.trim()) {
-							this.showOnMap(this.contactQuery(address, record.get(field + '_country')), titles[index]);
+							const locality = ['_city', '_state', '_postal_code'].map((suffix) => record.get(field + suffix)).filter(Boolean).join(' ');
+							this.showOnMap(this.mapQuery(address, record.get(field + '_street'), locality, record.get(field + '_country')), titles[index]);
 						}
 					});
 				}
 				break;
+			}
 			case 'abuser':
 				if (contentReset) {
 					this.resetMap();
-					var abContactAddress = record.get('street_address') + ' ' +
-						record.get('state_or_province') + ' ' +
-						record.get('locality')+' '+
-						record.get('postal_code')+' '+
-						record.get('country');
-					if (!Ext.isEmpty(abContactAddress.trim()))
-					{
-						this.showOnMap(abContactAddress, _('Address'));
+					const street = record.get('street_address');
+					const country = record.get('country');
+					const locality = ['state_or_province', 'locality', 'postal_code'].map((field) => record.get(field)).join(' ');
+					const address = [street, locality, country].join(' ');
+					if (address.trim()) {
+						this.showOnMap(this.mapQuery(address, street, locality.trim(), country), _('Address'));
 					}
 				}
 				break;
@@ -144,31 +146,18 @@ Grommunio.plugins.maps.MapsTab=Ext.extend(Ext.Panel, {
 	},
 
 	/**
-	 * Only normalize the query copy. A populated country field takes precedence
-	 * over inference from the formatted contact address.
+	 * Follow Admin Web's Canadian PO Box rule on the street field only.
+	 * Keep Webmail's formatted query unless a complete mailing line matches.
 	 */
-	contactQuery: function(address, country)
+	mapQuery: function(address, street, locality, country)
 	{
-		const parts = address.split(/[,\r\n]+/).map((part) => part.trim()).filter(Boolean);
-		const formatted = parts.join(', ');
-		const postal = /\b([ABCEGHJKLMNPRSTVXY]\d[ABCEGHJKLMNPRSTVWXYZ])\s*(\d[ABCEGHJKLMNPRSTVWXYZ]\d)$/i;
-		const canadianProvince = /\b(AB|BC|MB|NB|NL|NS|NT|NU|ON|PE|QC|SK|YT)[\s,]+$/i;
-		const provinceAndPostal = postal.test(formatted) && canadianProvince.test(formatted.replace(postal, ''));
-		const countryName = (country || '').trim();
-		const canadian = countryName ? /^(Canada|CA|CAN)$/i.test(countryName)
-			: /(?:^|, )Canada$/i.test(formatted) || provinceAndPostal;
-		if (!canadian) {
+		const poBoxLine = /^\s*(?:P\.?\s*O\.?\s+Box|Post\s+Office\s+Box)\s+#?\s*\d+[A-Z]?\s*$/i;
+		const lines = typeof street === 'string' ? street.split(/\r?\n/) : [];
+		if (country !== 'Canada' || !lines.some((line) => poBoxLine.test(line))) {
 			return address;
 		}
-
-		// Match complete mailing components only. Keep rural routes and civic units.
-		const box = /^(?:P\.?\s*O\.?|Post Office)\s*Box\s*#?\s*\d+[A-Z]?(?:\s+STN\s+[A-Z0-9])?$/i;
-		const remaining = parts.filter((part) => !box.test(part));
-		if (remaining.length < parts.length && remaining.every((part) => /^Canada$/i.test(part))) {
-			return '';
-		}
-		return remaining.map((part) => part.replace(/\s+/g, ' ')
-			.replace(postal, (match, first, lastThree) => (first + ' ' + lastThree).toUpperCase())).join(', ');
+		const physicalStreet = lines.filter((line) => !poBoxLine.test(line)).map((line) => line.trim()).filter(Boolean).join(', ');
+		return physicalStreet ? [physicalStreet, locality, country].filter(Boolean).join(' ') : '';
 	},
 
 	resetMap: function()
