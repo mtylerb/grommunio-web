@@ -1,6 +1,6 @@
 # Grommunio Web Maps review
 
-Local branch `fix/maps-geocoding`, commit `ea4f796cdfc91cf104d061b99b30ba5a47279c6d`, based on upstream `04bdb90b5`. The initially empty workspace required a fresh clone of https://github.com/grommunio/grommunio-web.git. Only MapsTab.js and a Node regression test are in the commit. The example workflow and release files are separate. No push, merge, PR or deployment occurred.
+[Implementation b60ba0a80](https://github.com/mtylerb/grommunio-web/commit/b60ba0a8067b05a588497b2de8bb1bc09ed650c8) follows ea4f796cd on fix/maps-geocoding. The two-commit mailbox patch starts at 04bdb90b5. Only MapsTab.js and its tests changed there. The review branch holds the inactive workflow, documentation, patch and package.
 
 ## Findings and changes
 
@@ -8,17 +8,29 @@ The original tab showed Vienna before any result, passed raw strings to the prov
 
 Leaflet now starts and resets at world extent, uses https://tile.openstreetmap.org/{z}/{x}/{y}.png with strict-origin-when-cross-origin and retains attribution. A feature group fits all successful points with zoom capped at 16. A generation token suppresses obsolete callbacks and queued searches. In-flight requests can finish and populate the page cache. Each search times out after 15 seconds. The existing container notifier receives translated address titles and gettext-wrapped warning.maps or error.maps messages. New strings need the normal translation catalog cycle.
 
-The page shares a serial queue with at least one second between starts and a FIFO cache of 100 normalized queries, including misses. Failures are retried only on a subsequent lookup. Reloading clears the cache. A hung request can delay a new contact until timeout.
+## Integration audit
+
+- The bundled geosearch.umd.js OpenStreetMapProvider inherits search that passes the supplied signal to fetch. A test intercepts that call and deliberately leaves it pending after abort. The original timer depended on cancellation settling the promise. Racing a rejecting deadline against search releases the queue even when cancellation fails. The 15 seconds run from request start, subject to browser timer suspension. An ignored abort may leave transport work running. Switching contacts or destroying a panel suppresses its late UI updates.
+- RecordComponentUpdaterPlugin retains the active record, including pre-ready setrecord changes. It calls update with a full reset on afterlayout for a configured layout or afterrender otherwise. MapsTab initializes Leaflet in onRender. An early update can safely return under this lifecycle. No second pending record is needed. Tab activation now invalidates Leaflet size without another query. Root activation triggers a full refresh through the updater.
+- Notifier.notify lowercases the category and getPlugin walks from warning.maps or error.maps to its parent and then default. Tests run this code with a registered capture plugin and default-only settings. Actual presentation depends on user settings.
+- The shared page queue spaces starts by at least one second. Its 100-entry FIFO keeps successful results until eviction or reload. Empty responses expire after five minutes to suppress repeated misses on reopening while allowing later recovery. Expiry triggers no background request. Transport failures and timeouts are never cached. Query keys and coordinates remain in page memory across contact switches.
+- Tests cover rural routes, township and range roads, Canadian postal codes, apartment and suite identifiers, mixed civic and mailing lines and isolated PO boxes. A single-character Canadian STN suffix following a PO box is removed. A standalone rural delivery Box reference is preserved because it may be part of a route.
+
+## Provider and privacy assessment
+
+Upstream already sends addresses directly to the public Nominatim endpoint through GeoSearch. The client has no deployment-wide limiter or service switch without software changes. The [current policy](https://operations.osmfoundation.org/policies/nominatim/) requires an application-wide maximum of one request per second, identification via Referer or User-Agent, attribution, moderate user-triggered use and the ability to switch services. It asks users to exclude personal and confidential information. Public autocomplete is forbidden.
+
+The patch reduces repeated traffic within a page but cannot coordinate users, tabs or devices. Normalization does not anonymize queries. The new memory cache retains addresses for the page lifetime or until eviction, and an expired miss can cause a new request on a subsequent refresh. Record updates and activation can initiate lookups, so assess real traffic before enabling the plugin. Do not enable public lookup for personal contacts. Use an approved private service for that workload and review tile privacy separately. No proxy, server changes or provider migration are included.
 
 ## Verification
 
-The plugin tree, plugins/shared.mk, package files and tools/precompress.mjs match between the base and c27ca9ecc. The patch applied cleanly to an archive of the latter's Maps and build files. Both builds used the same locked dependencies, Node 24.22.3 and GNU Make. The Maps Makefile concatenates MapsPlugin.js and MapsTab.js and uses shared Terser flags. The root Makefile skips debug bundles and source maps during precompression. All five output files matched byte for byte across builds. Both compressed variants decompressed to maps.js. ESLint passed for MapsTab.js. Four tests passed on source and release JS on each revision, covering normalization, partial success, box-only input, directory fields, failures, eviction, spacing and stale requests.
+Applied both commits with git am to a clean c27ca9ecc checkout. Both revisions used the same locked dependencies. Ran the YAML build step locally on each with Node 24.22.3, GNU Make and Terser 5.51.3. ESLint passed for MapsTab.js on both. Nine tests passed on source and nine on minified JS per revision, 36 passing executions overall. All five outputs matched byte for byte. Both gzip and Brotli decoded to the exact release JS. All SHA-256 checks passed. VERSION.txt records the Web version, plugin version, source SHA and tooling. Reapplied patches have different Git IDs, so metadata and its checksum will differ.
 
-Tests use simulated Ext, Leaflet, time and provider responses. No installed server, browser integration, live geocoding, tile requests or hosted Actions run was tested. Local package modifications could differ from Git.
+The harness runs the bundled provider, actual record updater and notifier with simulated Ext events, Leaflet, timers, settings and network responses. No live server, browser session, external address requests or hosted Actions run was tested. Verify local packaging changes and complete staging checks before rollout.
 
 ## Rebuild
 
-In a clean checkout at either base, run `git switch -c review/maps` then `git am /path/to/maps.patch`. Skip patch application if already on the implementation commit. Use the npm and shell steps in maps-build.yml from the repository root with Node 24.22.3. Use a fresh output directory. The Makefile needs an absolute DESTDIR. For GitHub Actions, place the example under .github/workflows/ in a private downstream build repository containing the patched tree. Manual dispatch requires the workflow on that repository's default branch. Select the patched ref and record its SHA. The workflow uploads assets only. Pin action tags to audited commit SHAs for stricter reproducibility.
+In a clean checkout at either base, run `git switch -c review/maps` then `git am /path/to/maps.patch`. Skip patch application on the audited branch. If already at ea4f796cd, fast-forward to the audited branch instead of applying the full series. Use the npm and shell steps in maps-build.yml from the repository root with Node 24.22.3. Use a fresh output directory. The Makefile needs an absolute DESTDIR. For GitHub Actions, place the example under .github/workflows/ in a private downstream build repository containing the patched tree. Manual dispatch requires the workflow on that repository's default branch. Select the patched ref and record its SHA. The workflow uploads assets only. Pin action tags to audited commit SHAs for stricter reproducibility.
 
 ## Deployment checklist
 

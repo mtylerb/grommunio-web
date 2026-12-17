@@ -15,15 +15,23 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Build and verify Maps
         run: |
-          set -e
+          set -euo pipefail
+          node_modules/.bin/eslint plugins/maps/js/MapsTab.js
           node plugins/maps/tests/MapsTab.test.cjs
           make -C plugins/maps DESTDIR="$PWD/out/maps"
-          mkdir -p assets
-          cp out/maps/js/maps*.js* assets/
+          mkdir assets
+          cp out/maps/js/{maps.js,maps-debug.js,maps.js.map} assets/
           node tools/precompress.mjs --jobs 2 --skip '-debug\.js$' --skip '\.map$' assets
           MAPS_JS=assets/maps.js node plugins/maps/tests/MapsTab.test.cjs
           node -e "const fs=require('fs'), z=require('zlib'), read=s=>fs.readFileSync('assets/maps.js'+s); require('assert')(read('').equals(z.gunzipSync(read('.gz'))) && read('').equals(z.brotliDecompressSync(read('.br'))))"
-          (cd assets && sha256sum maps* > SHA256SUMS)
+          {
+            echo "Grommunio Web $(cat version)"
+            echo "Maps plugin $(sed -n 's:.*<version>\(.*\)</version>.*:\1:p' plugins/maps/manifest.xml)"
+            echo "Source $(git rev-parse HEAD)"
+            echo "Node $(node --version)"
+            node_modules/.bin/terser --version
+          } > assets/VERSION.txt
+          (cd assets && sha256sum maps* VERSION.txt > SHA256SUMS && sha256sum -c SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
           name: maps-${{ github.sha }}
