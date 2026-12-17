@@ -1,0 +1,31 @@
+name: Build Maps
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  maps:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Build and verify Maps
+        run: |
+          set -e
+          node plugins/maps/tests/MapsTab.test.cjs
+          make -C plugins/maps DESTDIR="$PWD/out/maps"
+          mkdir -p assets
+          cp out/maps/js/maps*.js* assets/
+          node tools/precompress.mjs --jobs 2 --skip '-debug\.js$' --skip '\.map$' assets
+          MAPS_JS=assets/maps.js node plugins/maps/tests/MapsTab.test.cjs
+          node -e "const fs=require('fs'), z=require('zlib'), read=s=>fs.readFileSync('assets/maps.js'+s); require('assert')(read('').equals(z.gunzipSync(read('.gz'))) && read('').equals(z.brotliDecompressSync(read('.br'))))"
+          (cd assets && sha256sum maps* > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: maps-${{ github.sha }}
+          path: assets/
+          if-no-files-found: error

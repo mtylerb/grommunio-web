@@ -1,0 +1,439 @@
+From ea4f796cdfc91cf104d061b99b30ba5a47279c6d Mon Sep 17 00:00:00 2001
+From: Tyler Beckett <tyler@beckett.co>
+Date: Thu, 17 Dec 2026 13:44:52 +0000
+Subject: [PATCH] Normalize Maps queries, serialize lookups and scope markers
+ to the current contact
+
+---
+ plugins/maps/js/MapsTab.js          | 210 ++++++++++++++++++----------
+ plugins/maps/tests/MapsTab.test.cjs | 138 ++++++++++++++++++
+ 2 files changed, 277 insertions(+), 71 deletions(-)
+ create mode 100644 plugins/maps/tests/MapsTab.test.cjs
+
+diff --git a/plugins/maps/js/MapsTab.js b/plugins/maps/js/MapsTab.js
+index ca1a09450..1a5418aa5 100644
+--- a/plugins/maps/js/MapsTab.js
++++ b/plugins/maps/js/MapsTab.js
+@@ -3,6 +3,7 @@
+  * SPDX-License-Identifier: AGPL-3.0-or-later
+  */
+ 
++/* global L, GeoSearch */
+ Ext.namespace('Grommunio.plugins.maps');
+ 
+ /**
+@@ -13,10 +14,10 @@ Ext.namespace('Grommunio.plugins.maps');
+ * This class is used to create layout of maps tab
+ * panel of the contact dialog.
+ */
+-Grommunio.plugins.maps.MapsTab=Ext.extend(Ext.Panel, {
++Grommunio.plugins.maps.MapsTab = Ext.extend(Ext.Panel, {
+ 
+ 	/**
+-	 * The leaflet instance on which we can place the
++	 * The Leaflet map showing contact addresses.
+ 	 */
+ 	map: undefined,
+ 
+@@ -37,7 +38,7 @@ Grommunio.plugins.maps.MapsTab=Ext.extend(Ext.Panel, {
+ 		config.plugins = Ext.value(config.plugins, []);
+ 		config.plugins.push('grommunio.recordcomponentupdaterplugin');
+ 
+-		this.mapID = new Date().getUTCMilliseconds();
++		this.mapID = Ext.id();
+ 
+ 		Ext.apply(config, {
+ 			id: 'map' + this.mapID,
+@@ -49,7 +50,7 @@ Grommunio.plugins.maps.MapsTab=Ext.extend(Ext.Panel, {
+ 			listeners: {
+ 				resize: this.resizeMap,
+ 				scope: this
+-			},
++			}
+ 		});
+ 
+ 		Grommunio.plugins.maps.MapsTab.superclass.constructor.call(this, config);
+@@ -62,11 +63,12 @@ Grommunio.plugins.maps.MapsTab=Ext.extend(Ext.Panel, {
+ 	 * {@link #createGmap} and {@link #markers}.
+ 	 * @private
+ 	 */
+-	onRender: function(...props)
++	onRender: function()
+ 	{
+ 		Grommunio.plugins.maps.MapsTab.superclass.onRender.apply(this, arguments);
+ 		this.map = this.createGmap();
+-		this.provider = new GeoSearch.OpenStreetMapProvider()
++		this.markers = L.featureGroup().addTo(this.map);
++		this.provider = new GeoSearch.OpenStreetMapProvider({ params: { limit: 1 } });
+ 	},
+ 
+ 	/**
+@@ -74,10 +76,11 @@ Grommunio.plugins.maps.MapsTab=Ext.extend(Ext.Panel, {
+ 	 * @return {Object} map - leaflet map object.
+ 	 * @private
+ 	 */
+-	createGmap: function(coords)
++	createGmap: function()
+ 	{
+-		const map = L.map('map' + this.mapID).setView([48.23185800542299, 16.412903051527447], 13);
+-		L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
++		const map = L.map('map' + this.mapID).fitWorld();
++		L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
++			referrerPolicy: 'strict-origin-when-cross-origin',
+ 			attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+ 		}).addTo(map);
+ 		return map;
+@@ -94,79 +97,144 @@ Grommunio.plugins.maps.MapsTab=Ext.extend(Ext.Panel, {
+ 	},
+ 
+ 	/**
+-	 * Load record into maps panel
+-	 *
+-	 * @param {Grommunio.core.data.IPMRecord} record The record to work with
+-	 * @param {Boolean} contentReset force the component to perform a full update of the data.
+-	 * @private
++	 * Normalize only the search string. ContactDetailsParser uses CRLF and NBSP.
++	 * Keep the original order for international addresses.
+ 	 */
+-	update:function(record, contentReset)
++	normalizeAddress: function(address)
+ 	{
+-		// If the record is not opened, we don't care
+-		if (!record || !record.isOpened()) {
+-			return;
+-		}
+-		switch (this.itemId)
+-		{
+-			case 'contact':
+-				if (contentReset || record.isModifiedSinceLastUpdate('home_address') || record.isModifiedSinceLastUpdate('business_address') || record.isModifiedSinceLastUpdate('other_address')) {
+-					var homeAddress = record.get('home_address');
+-					if (!Ext.isEmpty(homeAddress.trim()))
+-					{
+-						this.showOnMap(homeAddress, _('Home Address'));
+-					}
+-
+-					var businessAddress = record.get('business_address');
+-					if (!Ext.isEmpty(businessAddress.trim()))
+-					{
+-						this.showOnMap(businessAddress, _('Business Address'));
+-					}
+-
+-					var otherAddress = record.get('other_address');
+-					if (!Ext.isEmpty(otherAddress.trim()))
+-					{
+-						this.showOnMap(otherAddress, _('Other Address'));
+-					}
++		return address.replace(/[\r\n,]+/g, ',')
++			.replace(/\s+/g, ' ')
++			.replace(/\b(?:p\.? *o\.?|post office) *box(?:\b|(?=\d)) *(?:(?:no\.? *|# *)?(?:[a-z]*\d[\w-]*|[a-z]\b))?/gi, '')
++			.replace(/\b([a-z]\d[a-z]) *(\d[a-z]\d)\b/gi, (match, first, last) => (first + ' ' + last).toUpperCase())
++			.split(',')
++			.map((part) => part.trim().replace(/\s+/g, ' '))
++			.filter(Boolean)
++			.join(', ');
++	},
++
++	/**
++	 * Share a serial queue and a bounded, in-memory cache across Maps tabs.
++	 * Check generation again after waiting so obsolete jobs never send addresses.
++	 */
++	geocoder: {
++		queue: Promise.resolve(),
++		cache: new Map(),
++		nextRequest: 0
++	},
++
++	search: function(query, generation)
++	{
++		const geocoder = this.geocoder;
++		const job = geocoder.queue.then(async () => {
++			if (generation !== this.generation) {
++				return;
++			}
++			const key = query.toLowerCase();
++			if (geocoder.cache.has(key)) {
++				return geocoder.cache.get(key);
++			}
++
++			// Public Nominatim allows at most one request per second.
++			const delay = geocoder.nextRequest - Date.now();
++			if (delay > 0) {
++				await new Promise((resolve) => setTimeout(resolve, delay));
++			}
++			if (generation !== this.generation) {
++				return;
++			}
++			geocoder.nextRequest = Date.now() + 1000;
++			const controller = new AbortController();
++			const timeout = setTimeout(() => controller.abort(), 15000);
++			try {
++				const results = await this.provider.search({ query, signal: controller.signal });
++				const result = results[0];
++				if (result && (!Number.isFinite(result.y) || Math.abs(result.y) > 90 ||
++					!Number.isFinite(result.x) || Math.abs(result.x) > 180)) {
++					throw new Error('Invalid geocoder coordinates');
+ 				}
+-				break;
+-			case 'abuser':
+-				if (contentReset) {
+-					var abContactAddress = record.get('street_address') + ' ' +
+-						record.get('state_or_province') + ' ' +
+-						record.get('locality')+' '+
+-						record.get('postal_code')+' '+
+-						record.get('country');
+-					if (!Ext.isEmpty(abContactAddress.trim()))
+-					{
+-						this.showOnMap(abContactAddress, _('Address'));
+-					}
++				const coords = result ? [result.y, result.x] : null;
++				if (geocoder.cache.size >= 100) {
++					geocoder.cache.delete(geocoder.cache.keys().next().value);
+ 				}
+-				break;
++				geocoder.cache.set(key, coords);
++				return coords;
++			} finally {
++				clearTimeout(timeout);
++			}
++		});
++		// A failed request must not block subsequent searches.
++		geocoder.queue = job.catch(Ext.emptyFn);
++		return job;
++	},
++
++	update: function(record, contentReset)
++	{
++		if (!this.map) {
++			return;
++		}
++		const contact = this.itemId === 'contact';
++		const fields = contact ? ['home_address', 'business_address', 'other_address']
++			: ['street_address', 'locality', 'state_or_province', 'postal_code', 'country'];
++		const opened = record && record.isOpened();
++		if (opened && !contentReset && record === this.currentRecord &&
++			!fields.some((field) => record.isModifiedSinceLastUpdate(field))) {
++			return;
++		}
++
++		this.currentRecord = opened ? record : null;
++		this.generation = {};
++		this.markers.clearLayers();
++		this.map.stop().fitWorld({ animate: false });
++		if (!opened) {
++			return;
++		}
++
++		const addresses = fields.map((field) => record.get(field) || '');
++		if (contact) {
++			const titles = [_('Home Address'), _('Business Address'), _('Other Address')];
++			addresses.forEach((address, index) => this.showOnMap(address, titles[index]));
++		} else {
++			this.showOnMap(addresses.filter(Boolean).join(', '), _('Address'));
+ 		}
+ 	},
+ 
+-	/**
+-	 * The main address coding function.
+-	 * Shows leaflet map and puts markers on the coordinates
+-	 * where contacts' addresses are.
+-	 * @param {String} address - the address to convert to coordinates and to put marker
+-	 * @param {String} title (optional) - The title for the marker
+-	 * @private
+-	 */
+ 	showOnMap: async function(address, title)
+ 	{
+-			if(this.map && this.provider) {
+-				const results = await this.provider.search({ query: address }) || [];
+-				if(results.length > 0) {
+-					const coords = [results[0].y, results[0].x];
+-					L.marker(coords, {title}).addTo(this.map)
+-						.bindPopup(title);
+-					this.map.setView(coords, 6)
+-				}
++		if (!address.trim()) {
++			return;
++		}
++		const generation = this.generation;
++		const query = this.normalizeAddress(address);
++		let coords;
++		try {
++			coords = query && await this.search(query, generation);
++		} catch (error) {
++			if (generation === this.generation) {
++				container.getNotifier().notify('error.maps', title, _('Could not retrieve map data. Check your connection and try again.'));
+ 			}
+-	}
++			return;
++		}
++		if (generation !== this.generation) {
++			return;
++		}
++		if (!coords) {
++			container.getNotifier().notify('warning.maps', title, _('This address could not be located on the map.'));
++			return;
++		}
+ 
++		L.marker(coords, { title }).bindPopup(title).addTo(this.markers);
++		this.map.fitBounds(this.markers.getBounds(), { maxZoom: 16, padding: [24, 24], animate: false });
++	},
++
++	onDestroy: function()
++	{
++		this.generation = null;
++		if (this.map) {
++			this.map.remove();
++			this.map = null;
++		}
++		Grommunio.plugins.maps.MapsTab.superclass.onDestroy.call(this);
++	}
+ });
+ 
+-//registration
+ Ext.reg('maps.contactmapstab', Grommunio.plugins.maps.MapsTab);
+diff --git a/plugins/maps/tests/MapsTab.test.cjs b/plugins/maps/tests/MapsTab.test.cjs
+new file mode 100644
+index 000000000..291ec2b37
+--- /dev/null
++++ b/plugins/maps/tests/MapsTab.test.cjs
+@@ -0,0 +1,138 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++
++const assert = require('node:assert/strict');
++const { readFileSync } = require('node:fs');
++const { test } = require('node:test');
++const vm = require('node:vm');
++
++function setup()
++{
++	const notices = [];
++	const calls = [];
++	let now = 0;
++	const context = {
++		Grommunio: { plugins: { maps: {} }, core: {}, onReady() {} },
++		Ext: { namespace() {}, reg() {}, emptyFn() {}, extend: (_, prototype) => prototype },
++		_: text => text,
++		container: { getNotifier: () => ({ notify: (...args) => notices.push(args) }) },
++		AbortController,
++		Date: { now: () => now },
++		setTimeout(callback, delay) {
++			if (delay <= 1000) {
++				now += delay;
++				callback();
++			}
++		},
++		clearTimeout() {},
++		L: {
++			marker: coords => ({
++				bindPopup() { return this; },
++				addTo(group) { group.points.push(Array.from(coords)); }
++			})
++		}
++	};
++	vm.runInNewContext(readFileSync(process.env.MAPS_JS || __dirname + '/../js/MapsTab.js', 'utf8'), context);
++	const prototype = context.Grommunio.plugins.maps.MapsTab;
++	function panel(itemId = 'contact')
++	{
++		return Object.assign(Object.create(prototype), {
++			itemId,
++			markers: {
++				clearLayers() { this.points = []; },
++				getBounds() { return this.points.slice(); }
++			},
++			map: {
++				stop() { return this; },
++				fitWorld() { this.view = []; },
++				fitBounds(points, options) { this.view = points; this.zoom = options.maxZoom; }
++			},
++			provider: {
++				search({ query }) {
++					calls.push([query, now]);
++					if (query === 'Offline') {
++						throw new Error('offline');
++					}
++					return query === 'Unknown' ? [] : [{ x: calls.length, y: 0 }];
++				}
++			}
++		});
++	}
++	return { panel, calls, notices, drain: () => prototype.geocoder.queue };
++}
++
++function record(fields)
++{
++	return { isOpened: () => true, get: key => fields[key] };
++}
++
++test('normalizes query copies and fits only successful markers', async () => {
++	const { panel, calls, notices, drain } = setup();
++	const tab = panel();
++	const fields = Object.freeze({
++		home_address: 'P.O. Box 12\r\n1 Rue du Port\nMontréal\u00a0QC h2x1y4\nCanada',
++		business_address: '5 Main St, PO Box #42, Albany NY 12207-1234, USA',
++		other_address: 'Unknown'
++	});
++	tab.update(record(fields), true);
++	await drain();
++	assert.deepEqual(calls, [
++		['1 Rue du Port, Montréal QC H2X 1Y4, Canada', 0],
++		['5 Main St, Albany NY 12207-1234, USA', 1000],
++		['Unknown', 2000]
++	]);
++	assert.deepEqual(tab.map.view, [[0, 1], [0, 2]]);
++	assert.equal(tab.map.zoom, 16);
++	assert.equal(notices[0][0], 'warning.maps');
++	tab.update(record({ home_address: 'Post Office Box 123' }), true);
++	await drain();
++	assert.deepEqual(tab.map.view, []);
++	assert.equal(calls.length, 3);
++	assert.equal(notices.length, 2);
++});
++
++test('shares cache and request spacing, retries errors and evicts old entries', async () => {
++	const { panel, calls, notices, drain } = setup();
++	const tab = panel('abuser');
++	tab.update(record({ street_address: 'Straße 12', locality: 'Köln', country: 'Deutschland' }), true);
++	const other = panel();
++	other.update(record({ home_address: 'Straße 12, Köln, Deutschland', business_address: 'Offline' }), true);
++	await drain();
++	assert.deepEqual(calls, [['Straße 12, Köln, Deutschland', 0], ['Offline', 1000]]);
++	assert.equal(notices[0][0], 'error.maps');
++	await other.showOnMap('Offline', 'Address');
++	assert.equal(calls.length, 3);
++	for (let i = 0; i < 100; i++) {
++		await other.search(String(i), other.generation);
++	}
++	assert.equal(other.geocoder.cache.size, 100);
++	assert.equal(other.geocoder.cache.has('straße 12, köln, deutschland'), false);
++});
++
++test('discard late responses and skip old queued addresses', async () => {
++	const { panel, notices, drain } = setup();
++	const tab = panel();
++	let finish;
++	const queries = [];
++	tab.provider.search = ({ query }) => {
++		queries.push(query);
++		return new Promise(resolve => { finish = resolve; });
++	};
++	tab.update(record({ home_address: 'Old', other_address: 'Skipped' }), true);
++	await Promise.resolve();
++	tab.update(record({ home_address: 'New' }), true);
++	finish([{ x: 1, y: 2 }]);
++	await new Promise(resolve => setImmediate(resolve));
++	finish([{ x: 3, y: 4 }]);
++	await drain();
++	assert.deepEqual(queries, ['Old', 'New']);
++	assert.deepEqual(tab.map.view, [[4, 3]]);
++	assert.deepEqual(notices, []);
++});
++
++test('keeps international ordering, inline streets and postal codes', () => {
++	const tab = setup().panel();
++	assert.equal(tab.normalizeAddress('P O Box 42 10 Main St\nBoston MA 02110'), '10 Main St, Boston MA 02110');
++	assert.equal(tab.normalizeAddress('10115 Berlin\r\nDeutschland'), '10115 Berlin, Deutschland');
++	assert.equal(tab.normalizeAddress('〒100-0001 東京都千代田区'), '〒100-0001 東京都千代田区');
++	assert.equal(tab.normalizeAddress('PO Box123, P.O. Box No. 42'), '');
++});
+-- 
+2.56.1
+
