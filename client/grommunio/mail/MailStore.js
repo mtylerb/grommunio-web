@@ -185,8 +185,8 @@ Grommunio.mail.MailStore = Ext.extend(Grommunio.core.data.ListModuleStore, {
 			return false;
 		}
 
-		// Search results and filtered (e.g. unread only) lists are shown flat.
-		if (this.hasSearchResults || this.hasFilterApplied) {
+		// Search, filtered lists and category groups show individual messages.
+		if (this.hasSearchResults || this.hasFilterApplied || this.groupField === 'categories') {
 			return false;
 		}
 
@@ -209,7 +209,7 @@ Grommunio.mail.MailStore = Ext.extend(Grommunio.core.data.ListModuleStore, {
 		}
 
 		var mapiStore = container.getHierarchyStore().getById(storeEntryId);
-		if (!mapiStore) {
+		if (!mapiStore || !container.isEnabledConversation(mapiStore)) {
 			return false;
 		}
 
@@ -218,6 +218,41 @@ Grommunio.mail.MailStore = Ext.extend(Grommunio.core.data.ListModuleStore, {
 			return false;
 		}
 		return (Grommunio.core.EntryId.compareEntryIds(this.entryId, inbox.get('entryid')));
+	},
+
+	/**
+	 * Expose individual messages in category groups as soon as grouping changes.
+	 */
+	applyGrouping: function()
+	{
+		if (this.groupField === 'categories' && this.snapshot) {
+			this.regroupConversations();
+		}
+		return Grommunio.mail.MailStore.superclass.applyGrouping.apply(this, arguments);
+	},
+
+	/**
+	 * Ext fires no 'remove' event for a record its filter hides, like an item of a
+	 * collapsed conversation, so such a record was neither regrouped nor destroyed on save.
+	 * @param {Ext.data.Record|Ext.data.Record[]} record The record(s) to remove
+	 */
+	remove: function(record)
+	{
+		if (Array.isArray(record) || !this.snapshot || this.data.indexOf(record) !== -1 ||
+		    this.snapshot.indexOf(record) === -1) {
+			Grommunio.mail.MailStore.superclass.remove.apply(this, arguments);
+			return;
+		}
+
+		record.join(null);
+		this.snapshot.remove(record);
+		if (this.pruneModifiedRecords) {
+			this.modified.remove(record);
+		}
+		// The record has no row, views get index -1
+		this.fireEvent('remove', this, record, -1);
+		// A failed destroy inserts the record again at this index
+		record.lastIndex = 0;
 	},
 
 	/**

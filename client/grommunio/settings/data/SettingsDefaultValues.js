@@ -714,6 +714,14 @@ Grommunio.settings.data.SettingsDefaultValue = function(){
 								'enable_conversation_view': false,
 
 								/**
+								 * grommunio/v1/contexts/mail/quick_move_folders
+								 * Entryids of the folders the context menu offers to move to, separated by ';'
+								 * @property
+								 * @type String
+								 */
+								'quick_move_folders': '',
+
+								/**
 								 * grommunio/v1/contexts/mail/hover_actions
 								 * Show quick actions over the hovered message
 								 * @property
@@ -742,6 +750,15 @@ Grommunio.settings.data.SettingsDefaultValue = function(){
 								 * @type Boolean
 								 */
 								'enable_conversation_preview': true,
+
+								/**
+								 * grommunio/v1/contexts/mail/conversation_view_disabled_stores
+								 * User names of the mailboxes whose inbox is not shown as conversations,
+								 * separated by ';'
+								 * @property
+								 * @type String
+								 */
+								'conversation_view_disabled_stores': '',
 
 								/**
 								 * grommunio/v1/contexts/mail/readreceipt_handling

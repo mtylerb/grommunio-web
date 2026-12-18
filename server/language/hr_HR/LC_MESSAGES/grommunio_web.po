@@ -1212,7 +1212,7 @@ msgstr "Prikaži manje"
 
 #. TRANSLATORS: See http://docs.sencha.com/extjs/3.4.0/#!/api/Date for the meaning of these formatting instructions
 msgid "jS F Y {0}"
-msgstr "jS F Y{0}"
+msgstr "j. F Y. {0}"
 
 msgid "None"
 msgstr "Nijedan"
@@ -1406,10 +1406,10 @@ msgid "Location: {0}"
 msgstr "Mjesto: {0}"
 
 msgid "j M {0}"
-msgstr "j M{0}"
+msgstr "j. M {0}"
 
 msgid "l jS M Y {0}"
-msgstr "l jS M Y{0}"
+msgstr "l j. M Y. {0}"
 
 msgid "All day: {0}"
 msgstr "Cijeli dan: {0}"
@@ -1421,7 +1421,7 @@ msgstr "l j. F Y."
 #. TRANSLATORS: See http://docs.sencha.com/extjs/3.4.0/#!/api/Date for formatting instructions
 #. TRANSLATORS: See http://docs.sencha.com/extjs/3.4.0/#!/api/Date for the meaning of these formatting instructions
 msgid "l jS F"
-msgstr "l jS F"
+msgstr "l j. F"
 
 msgid "Organiser"
 msgstr "Organizator"
@@ -1509,7 +1509,7 @@ msgstr "Zadano vrijeme podsjetnika za cjelodnevne obveze"
 
 #. TRANSLATORS: See http://docs.sencha.com/extjs/3.4.0/#!/api/Date for the meaning of these formatting instructions
 msgid "jS"
-msgstr "jS"
+msgstr "j."
 
 msgid "{0} selected item"
 msgid_plural "{0} selected items"
@@ -1874,6 +1874,12 @@ msgstr "Ovo je ponovljeni zahtjev za sastanak. Želite li izbrisati samo ovaj te
 msgid "This is a recurring task request. Do you want to delete only this occurrence or the series?"
 msgstr "Ovo je ponavljajući zahtjev za zadatak. Želite li izbrisati samo ovu pojavu ili cijelu seriju?"
 
+msgid "Recurring Task"
+msgstr "Ponavljajući zadatak"
+
+msgid "This is a recurring task. Do you want to delete only this occurrence or all occurrences?"
+msgstr "Ovo je ponavljajući zadatak. Želite li izbrisati samo ovu pojavu ili sve pojave?"
+
 msgid "Delete this occurrence"
 msgstr "Izbriši ovu pojavu"
 
@@ -2101,6 +2107,9 @@ msgstr "Upravljanje kategorijama"
 
 msgid "New"
 msgstr "Novi"
+
+msgid "(not in category list)"
+msgstr "(nije na popisu kategorija)"
 
 msgid "Rename category"
 msgstr "Preimenuj kategoriju"
@@ -2470,6 +2479,9 @@ msgstr "Skoči u okvir za pretraživanje, pritisni ponovno za pretragu pregledni
 
 msgid "Open the command palette"
 msgstr "Otvori paletu naredbi"
+
+msgid "Ctrl+Enter sends this item now. Do you want to send it?"
+msgstr "Prečac Ctrl+Enter odmah šalje ovu stavku. Želite li je poslati?"
 
 msgid "Add/Edit Cc recipient"
 msgstr "Dodaj/uredi primatelja kopije"
@@ -3237,7 +3249,7 @@ msgid "Message body"
 msgstr "Tijelo poruke"
 
 msgid "D, d-m-Y, {0}"
-msgstr "D, d-m-Y,{0}"
+msgstr "D, d-m-Y, {0}"
 
 msgid "{0} selected row"
 msgid_plural "{0} selected rows"
@@ -3252,13 +3264,13 @@ msgid "d-m-Y"
 msgstr "d-m-Y"
 
 msgid "l d/m/Y"
-msgstr "l d/m/g"
+msgstr "l d/m/Y"
 
 msgid "l d/m/Y {0}"
-msgstr "l d/m/Y{0}"
+msgstr "l d/m/Y {0}"
 
 msgid "d-m-Y {0}"
-msgstr "d-m-Y{0}"
+msgstr "d-m-Y {0}"
 
 msgid "Unknown"
 msgstr "Nepoznato"
@@ -4073,7 +4085,7 @@ msgstr "drugu mapu"
 
 #. TRANSLATORS: See http://docs.sencha.com/extjs/3.4.0/#!/api/Date for the meaning of these formatting instructions
 msgid "jS F"
-msgstr "jS F"
+msgstr "j. F"
 
 msgid "Y"
 msgstr "Y"
@@ -5016,7 +5028,7 @@ msgid "Show From field"
 msgstr "Prikaži polje „Šalje”"
 
 msgid "Always show from email"
-msgstr ""
+msgstr "Uvijek prikaži polje „Šalje”"
 
 msgid "Cannot save while attachment is being uploaded"
 msgstr "Nije moguće spremiti dok se privitak učitava"
@@ -5148,11 +5160,14 @@ msgstr "Spremi e-poštu koju je poslao delegat"
 msgid "Always request a read receipt"
 msgstr "Uvijek zahtijevajte potvrdu o čitanju"
 
+msgid "Suggest recipients I have sent mail to before"
+msgstr "Predlaži primatelje iz prethodno poslanih poruka"
+
 msgid "Also suggest recipients from the address book and contacts"
 msgstr "Predlaži primatelje i iz adresara i kontakata"
 
 msgid "Resolve location as resource"
-msgstr ""
+msgstr "Prepoznaj lokaciju kao resurs"
 
 msgid "Activate attachment reminder"
 msgstr "Aktiviraj podsjetnik za privitak"
@@ -5176,6 +5191,9 @@ msgstr "Sažmi razgovor pri odabiru druge e-pošte"
 
 msgid "Show the entire conversation in the reading pane"
 msgstr "Prikaži cijeli razgovor u oknu za čitanje"
+
+msgid "Show conversations in {0}"
+msgstr "Prikaži razgovore u {0}"
 
 msgid "Incoming mail"
 msgstr "Dolazna pošta"
@@ -5237,13 +5255,16 @@ msgid "Close original message on reply or forward"
 msgstr "Zatvori izvornu poruku pri odgovoru ili proslijedi"
 
 msgid "Always show search results details"
-msgstr ""
+msgstr "Uvijek prikaži pojedinosti rezultata pretraživanja"
 
 msgid "Show quick actions when hovering over a list item"
 msgstr "Prikaži brze radnje pri prelasku pokazivačem miša preko stavke na popisu"
 
 msgid "Move items deleted in delegate's store"
 msgstr "Premjesti stavke izbrisane u svojstvu delegata"
+
+msgid "Open email links with grommunio Web"
+msgstr "Otvori e-mail poveznice pomoću grommunio Weba"
 
 msgid "General mail settings"
 msgstr "Opće postavke pošte"
@@ -5301,6 +5322,15 @@ msgstr "Svatko izvan moje organizacije"
 
 msgid "The time you entered is before the out of office date. Please reschedule."
 msgstr "Vrijeme koje ste unijeli je prije datuma odsutnosti. Molimo, zakažite ponovno."
+
+msgid "Move to Folder"
+msgstr "Premjesti u mapu"
+
+msgid "These folders are offered when you right-click a message and choose Move to Folder."
+msgstr "Ove se mape nude kada desnom tipkom miša kliknete na poruku i odaberete Premjesti u mapu."
+
+msgid "No folders chosen"
+msgstr "Nije odabrana nijedna mapa"
 
 msgid "Safe Recipients"
 msgstr "Sigurni primatelji"
@@ -5703,6 +5733,9 @@ msgstr "Osnovne tipkovničke prečice uključene"
 msgid "Extended shortcuts on"
 msgstr "Prošireni prečaci uključeni"
 
+msgid "Ask before sending an item with Ctrl+Enter"
+msgstr "Pitaj prije slanja stavke pomoću Ctrl+Enter"
+
 msgid "This change requires a reload of grommunio Web"
 msgstr "Ova promjena zahtijeva ponovno učitavanje grommunio Weba"
 
@@ -5952,6 +5985,10 @@ msgstr "Višestruki primatelji"
 msgid "A task request can only have one recipient."
 msgstr "Zahtjev za zadatkom može imati samo jednog primatelja."
 
+msgctxt "task.dialog"
+msgid "This task occurs in the past."
+msgstr "Ovaj je zadatak u prošlosti."
+
 msgid "Due date"
 msgstr "Datum dospijeća"
 
@@ -6121,11 +6158,83 @@ msgstr "Nema zadataka."
 msgid "Tasks / To-Do"
 msgstr "Zadaci"
 
+msgid "Activity Stream"
+msgstr "Tok aktivnosti"
+
+msgid "Enable Activity Stream"
+msgstr "Omogući tok aktivnosti"
+
+msgid "Bulk and marketing messages (newsletters, service notifications)"
+msgstr "Masovne i marketinške poruke (bilteni, obavijesti usluga)"
+
+msgid "Messages from mailing and distribution lists"
+msgstr "Poruke s popisa za slanje e-pošte i popisa za raspodjelu"
+
+msgid "Messages that do not have me (or my aliases) in the To or Cc field"
+msgstr "Poruke koje ne sadrže mene (ni moje pseudonime) u polju „Prima” ili „Cc”"
+
+msgid "Never move messages from (address or domain):"
+msgstr "Nikad ne premještaj poruke od (adresa ili domena):"
+
+msgid "Move matching messages from the Inbox…"
+msgstr "Premjesti odgovarajuće poruke iz mape Dolazna pošta…"
+
+msgid "Could not load the Activity Stream settings."
+msgstr "Nije bilo moguće učitati postavke toka aktivnosti."
+
+msgid "The rule \"{0}\" was changed by hand (own conditions, exceptions or actions), so it is not changed here. Edit it under Settings → Rules."
+msgstr "Pravilo \"{0}\" promijenjeno je ručno (vlastiti uvjeti, iznimke ili radnje), pa se ovdje ne mijenja. Uredite ga u izborniku Postavke → Pravila."
+
+msgid "Select at least one kind of message or turn Activity Stream off."
+msgstr "Odaberite barem jednu vrstu poruka ili isključite tok aktivnosti."
+
+msgid "Invalid entry in the exceptions: {0}"
+msgstr "Neispravan unos u iznimkama: {0}"
+
+msgid "Could not save the Activity Stream settings."
+msgstr "Nije bilo moguće spremiti postavke toka aktivnosti."
+
+msgid "Turn Activity Stream on and apply the settings first."
+msgstr "Najprije uključite tok aktivnosti i primijenite postavke."
+
+msgid "Apply your changes first."
+msgstr "Najprije primijenite promjene."
+
+msgid "Could not move the messages."
+msgstr "Nije bilo moguće premjestiti poruke."
+
+msgid "There are no matching messages in the Inbox."
+msgstr "U mapi Dolazna pošta nema odgovarajućih poruka."
+
+msgid "Move {0} message from the Inbox to the folder \"{1}\"?"
+msgid_plural "Move {0} messages from the Inbox to the folder \"{1}\"?"
+msgstr[0] "Premjestiti {0} poruku iz mape Dolazna pošta u mapu \"{1}\"?"
+msgstr[1] "Premjestiti {0} poruke iz mape Dolazna pošta u mapu \"{1}\"?"
+msgstr[2] "Premjestiti {0} poruka iz mape Dolazna pošta u mapu \"{1}\"?"
+
+msgid "Moving… {0} of {1}"
+msgstr "Premještanje… {0} od {1}"
+
+msgid "Moved {0} message to the folder \"{1}\"."
+msgid_plural "Moved {0} messages to the folder \"{1}\"."
+msgstr[0] "{0} poruka premještena je u mapu \"{1}\"."
+msgstr[1] "{0} poruke premještene su u mapu \"{1}\"."
+msgstr[2] "{0} poruka premješteno je u mapu \"{1}\"."
+
+msgid "{0} message could not be moved, try again."
+msgid_plural "{0} messages could not be moved, try again."
+msgstr[0] "{0} poruku nije bilo moguće premjestiti, pokušajte ponovno."
+msgstr[1] "{0} poruke nije bilo moguće premjestiti, pokušajte ponovno."
+msgstr[2] "{0} poruka nije bilo moguće premjestiti, pokušajte ponovno."
+
 msgid "AI Assistant"
 msgstr "AI asistent"
 
 msgid "The editor could not be found."
 msgstr "Uređivač nije pronađen."
+
+msgid "What should the assistant do with this email? If the email is still empty, describe the email to write."
+msgstr "Što asistent treba učiniti s ovom e-poštom? Ako je e-pošta još uvijek prazna, opišite e-poštu koju treba napisati."
 
 msgid "Write some text in the message first."
 msgstr "Najprije upišite nešto teksta u poruku."
@@ -6148,6 +6257,9 @@ msgstr "Prepisani nacrt"
 msgid "Translated draft"
 msgstr "Prevedeni nacrt"
 
+msgid "Own instruction"
+msgstr "Vlastita uputa"
+
 msgid "The message you were composing is no longer open."
 msgstr "Poruka koju ste sastavljali više nije otvorena."
 
@@ -6159,6 +6271,9 @@ msgstr "Sažmi razgovor"
 
 msgid "Translate"
 msgstr "Prevedi"
+
+msgid "Ask about this email…"
+msgstr "Pitaj o ovoj e-pošti…"
 
 msgid "Suggest actions"
 msgstr "Predloži radnje"
@@ -6202,6 +6317,9 @@ msgstr "Japanski"
 msgid "Please open or select a message first."
 msgstr "Najprije otvorite ili odaberite poruku."
 
+msgid "What would you like to know about this email?"
+msgstr "Što biste željeli znati o ovoj e-pošti?"
+
 msgid "Suggested actions"
 msgstr "Predložene radnje"
 
@@ -6222,6 +6340,9 @@ msgstr "Sažetak"
 
 msgid "Translation"
 msgstr "Prijevod"
+
+msgid "Answer"
+msgstr "Odgovor"
 
 msgid "No suggested actions were found for this message."
 msgstr "Za ovu poruku nisu pronađene predložene radnje."
@@ -6418,6 +6539,9 @@ msgstr "Promijeni ton"
 msgid "Fix grammar & spelling"
 msgstr "Ispravi gramatiku i pravopis"
 
+msgid "Own instruction…"
+msgstr "Vlastita uputa…"
+
 msgid "Archive"
 msgstr "Arhiva"
 
@@ -6453,6 +6577,15 @@ msgstr "Promijeniti"
 
 msgid "Share with"
 msgstr "Podijeli sa"
+
+msgid "User"
+msgstr "Korisnik"
+
+msgid "Group"
+msgstr "Grupa"
+
+msgid "Other server"
+msgstr "Drugi poslužitelj"
 
 msgid "Share Details"
 msgstr "Podijeli detalje"
@@ -7247,6 +7380,9 @@ msgstr "koristi se pri sastavljanju u HTML-u, mora sadržavati %url%, prazno za 
 msgid "Invitation template"
 msgstr "Predložak pozivnice"
 
+msgid "Parent Notification"
+msgstr "Obavještavanje nadređene stranice"
+
 msgid "An unknown error occurred while changing password."
 msgstr "Došlo je do nepoznate pogreške prilikom promjene lozinke."
 
@@ -7279,6 +7415,9 @@ msgstr "Nova lozinka je prazna."
 
 msgid "One or more fields does contain errors."
 msgstr "Jedno ili više polja sadrži pogreške."
+
+msgid "Password is not changed. The new password does not meet the password requirements."
+msgstr "Lozinka nije promijenjena. Nova lozinka ne zadovoljava zahtjeve za lozinku."
 
 msgid "Password is weak. Password should contain capital, non-capital letters and numbers. Password should have 8 to 20 characters."
 msgstr "Lozinka je slaba. Lozinka treba sadržavati velika slova, mala slova i brojeve. Lozinka treba imati od 8 do 20 znakova."
@@ -8331,6 +8470,13 @@ msgstr "Ovu je AI značajku onemogućio vaš administrator."
 msgid "No message was selected for the AI request."
 msgstr "Za AI zahtjev nije odabrana nijedna poruka."
 
+#, php-format
+msgid "The AI profile \"%s\" is not defined. Check PLUGIN_AI_PROFILE_MAP and PLUGIN_AI_PROFILES in the plugin config.php."
+msgstr "AI profil „%s” nije definiran. Provjerite PLUGIN_AI_PROFILE_MAP i PLUGIN_AI_PROFILES u config.php dodatka."
+
+msgid "The AI assistant is not enabled for your account."
+msgstr "AI asistent nije omogućen za vaš račun."
+
 msgid "The AI assistant is not enabled yet. Set PLUGIN_AI_ENABLE to true in the plugin config.php."
 msgstr "AI asistent još nije omogućen. Postavite PLUGIN_AI_ENABLE na true u config.php dodatka."
 
@@ -8345,6 +8491,12 @@ msgstr ""
 
 msgid "The selected message could not be opened."
 msgstr "Odabranu poruku nije moguće otvoriti."
+
+msgid "The model spent its whole output budget on reasoning. Raise PLUGIN_AI_MAX_OUTPUT_TOKENS or lower PLUGIN_AI_REASONING_EFFORT in the plugin config.php."
+msgstr "Model je cijelo ograničenje izlaza potrošio na razmišljanje. Povećajte PLUGIN_AI_MAX_OUTPUT_TOKENS ili smanjite PLUGIN_AI_REASONING_EFFORT u config.php dodatka."
+
+msgid "The AI service declined to process this message."
+msgstr "AI usluga je odbila obraditi ovu poruku."
 
 msgid "connection error"
 msgstr "pogreška veze"
@@ -8369,14 +8521,23 @@ msgstr "AI usluga prijavila je internu pogrešku. Pokušajte ponovno kasnije."
 msgid "The AI service returned an error (HTTP %d)."
 msgstr "AI usluga vratila je pogrešku (HTTP %d)."
 
+msgid "Please enter an instruction."
+msgstr "Unesite uputu."
+
 msgid "There is no text to work with."
 msgstr "Nema teksta za obradu."
+
+msgid "Please enter a question."
+msgstr "Unesite pitanje."
 
 msgid "Unknown AI feature."
 msgstr "Nepoznata AI značajka."
 
 msgid "The message appears to be empty."
 msgstr "Čini se da je poruka prazna."
+
+msgid "Set PLUGIN_AI_API_MODE to 'responses' in the plugin config.php."
+msgstr "Postavite PLUGIN_AI_API_MODE na 'responses' u config.php dodatka."
 
 msgid "This backend provides the default WebDAV integration for Files."
 msgstr "Ova pozadina pruža zadanu WebDAV integraciju za datoteke."
@@ -8582,6 +8743,12 @@ msgstr "Ovaj pozadinski sustav ne podržava pretraživanje primatelja"
 msgid "Unable to look up recipients"
 msgstr "Nije moguće pretražiti primatelje"
 
+msgid "The file server address is not allowed. Please contact your system administrator."
+msgstr "Adresa datotečnog poslužitelja nije dopuštena. Molimo kontaktirajte svog administratora sustava."
+
+msgid "Connection refused"
+msgstr "Veza odbijena"
+
 msgid "Kendox certificate path is not configured."
 msgstr "Putanja Kendox certifikata nije konfigurirana."
 
@@ -8615,6 +8782,10 @@ msgstr "Vaša lozinka je netočna ili nemate dovoljno dopuštenja za promjenu lo
 
 msgid "Password is not changed."
 msgstr "Lozinka se ne mijenja."
+
+#, php-format
+msgid "Password is not changed: %s"
+msgstr "Lozinka nije promijenjena: %s"
 
 msgid "Error changing password. Please verify your password or contact the system administrator."
 msgstr "Greška pri promjeni lozinke. Molimo provjerite svoju lozinku ili kontaktirajte administratora sustava."
@@ -8674,6 +8845,9 @@ msgstr "Vaš javni certifikat nije instaliran. Bez tog certifikata nećete moći
 
 msgid "Certificate is already stored on the server"
 msgstr "Certifikat je već pohranjen na poslužitelju"
+
+msgid "The message could not be signed or encrypted with S/MIME and was not sent."
+msgstr "Poruka nije mogla biti potpisana ili šifrirana pomoću S/MIME-a i nije poslana."
 
 msgid "Unable to decrypt certificate"
 msgstr "Nije moguće dešifrirati certifikat"
@@ -9343,11 +9517,18 @@ msgstr "Pravilo bez naslova"
 msgid "Could not save rules."
 msgstr "Nije moguće spremiti pravila."
 
+#, php-format
+msgid "The rule cannot move or copy messages to the folder \"%s\": its mailbox is not allowed to create items there, and you cannot grant this."
+msgstr "Pravilo ne može premještati ni kopirati poruke u mapu „%s”: njegov poštanski sandučić nema dopuštenje za stvaranje stavki u njoj, a vi mu to ne možete dodijeliti."
+
 msgid "Could not load rules."
 msgstr "Nije moguće učitati pravila."
 
 msgid "Task Request:"
 msgstr "Zahtjev za zadatak:"
+
+msgid "Sign-in is not available: the Keycloak configuration cannot be loaded. Please contact your administrator."
+msgstr "Prijava nije dostupna: konfiguracija Keycloaka se ne može učitati. Molimo kontaktirajte svog administratora."
 
 msgid "Sign in"
 msgstr "Prijavite se"
