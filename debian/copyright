@@ -1,0 +1,13 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: grommunio-web
+Source: https://github.com/mtylerb/grommunio-web
+
+Files: *
+Copyright: 2020-2026 grommunio GmbH
+           2016 Kopano and its licensors
+           2005-2016 Zarafa B.V. and its licensors
+License: AGPL-3.0-or-later
+ The upstream sources carry SPDX license identifiers.
+ On Debian systems, the GNU General Public License version 3 is in
+ /usr/share/common-licenses/GPL-3. This package is released under the
+ GNU Affero General Public License version 3 or later.

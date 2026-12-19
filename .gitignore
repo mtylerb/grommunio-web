@@ -27,3 +27,4 @@ node_modules
 /doc/api/
 /.phpdoc/
 /phpdoc.xml
+build-tree/

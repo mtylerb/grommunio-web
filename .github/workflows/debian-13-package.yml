@@ -1,0 +1,82 @@
+# Debian 13 review build for the recurrence timezone correction.
+# Recurrence expansion against a live gromox store is not run here.
+
+name: Debian 13 package
+
+on:
+  push:
+    branches:
+      - review/recurrence-timezone-transitions
+  workflow_dispatch:
+
+jobs:
+  tests:
+    name: Regression tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install PHP
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y php-cli
+
+      - name: JavaScript dependencies
+        run: npm ci
+
+      - name: Timezone regression and PHP syntax
+        run: |
+          set -o pipefail
+          {
+            echo "JavaScript timezone regression"
+            npm run test:timezone
+            echo
+            echo "PHP syntax"
+            find server -name '*.php' -print0 | xargs -0 -n1 php -l
+          } | tee test-results.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: test-results.txt
+
+  package:
+    name: Debian 13 binary package
+    runs-on: ubuntu-24.04
+    needs: tests
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build the package inside Debian 13
+        run: |
+          set -eu
+          src="$(pwd)"
+          parent="$(dirname "$src")"
+          name="$(basename "$src")"
+          docker run --rm \
+            -v "$parent":/work \
+            -w "/work/$name" \
+            debian:trixie \
+            bash -lc '
+              set -eu
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update
+              apt-get install -y --no-install-recommends \
+                debhelper nodejs npm php-cli gettext make ca-certificates git
+              dpkg-buildpackage -us -uc -b
+            '
+          mkdir -p artifacts
+          cp "$parent"/grommunio-web_* artifacts/
+          (cd artifacts && sha256sum grommunio-web_* | tee SHA256SUMS)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: debian-13-package
+          path: artifacts/

@@ -1,0 +1,31 @@
+JavaScript timezone regression
+✔ fixed whole-hour offset has no daylight fields (6.8136ms)
+✔ fixed fractional-hour offset is kept in minutes (0.7637ms)
+✔ ordinary northern daylight time keeps the standard bias and the negative daylight delta (1.2232ms)
+✔ ordinary southern daylight time starts after the later transition (0.8523ms)
+✔ fractional standard bias and a 30 minute daylight delta are not rounded (1.0513ms)
+✔ a week-4 transition is stored as the last week (0.6839ms)
+✔ abolishing daylight time in a single-transition year stores the later fixed offset (3.6563ms)
+✔ a recurrence start in the last ordinary daylight year keeps that rule (0.7369ms)
+✔ introducing daylight time stores the following year's recurring rule (1.4712ms)
+✔ date-only recurrence start uses the UTC calendar year (1.4775ms)
+✔ a timed instant at UTC midnight uses the local year (1.9538ms)
+✔ local and UTC year boundaries stay on the calendar the caller named (2.1733ms)
+✔ a complete series rule is kept and an incomplete one is repaired (1.7243ms)
+✔ an omitted reference date uses the current year and still returns a struct (0.699ms)
+✔ consecutive single-transition years fall back to the reference offset (1.0356ms)
+✔ IANA zones from the host timezone database (107.0062ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 356.496
+
+PHP syntax
+Checked server PHP files. Failures: 0
+
+ESLint
+client/grommunio/Date.js has no findings other than CRLF in the Windows worktree (index line endings are LF).

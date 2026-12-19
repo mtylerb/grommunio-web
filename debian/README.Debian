@@ -1,0 +1,16 @@
+grommunio-web review package
+============================
+
+Version 5.3.15.gd98f70102-1+826.2 is a review build on top of production
+baseline 5.3.15.gd98f70102-1+826.1. It contains the recurrence timezone
+correction and does not contain the private Maps or Canadian PO Box changes.
+
+The package build compiles the production client (make deploy) and runs the
+JavaScript timezone regression plus PHP syntax checks. It does not save an
+appointment or expand a recurrence. That requires a running grommunio
+installation: gromox, mapi-header-php, and a message store. PidLidTimeZoneStruct
+is still one bias and at most one yearly daylight period; the server stores the
+client struct as sent and does not derive it from the IANA name.
+
+This review package creates /var/lib/grommunio-web when installed and does not
+reload php-fpm or nginx.

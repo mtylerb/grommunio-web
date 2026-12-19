@@ -1,0 +1,23 @@
+#!/usr/bin/make -f
+
+export DH_VERBOSE = 1
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	npm ci
+	$(MAKE) deploy DESTDIR=$(CURDIR)/build-tree
+
+override_dh_auto_test:
+	node --test client/grommunio/test/timezoneStructTest.js
+	find server -name '*.php' -print0 | xargs -0 -n1 php -l
+
+override_dh_auto_install:
+	mkdir -p debian/grommunio-web/usr/share
+	cp -a build-tree debian/grommunio-web/usr/share/grommunio-web
+	printf '%s\n' '5.3.15.gd98f70102-1+826.2' > debian/grommunio-web/usr/share/grommunio-web/version
+
+override_dh_auto_clean:
+	rm -rf build-tree debian/grommunio-web
+	dh_auto_clean || true
