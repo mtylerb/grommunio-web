@@ -1,0 +1,14 @@
+grommunio-web (5.3.15.gd98f70102-1+826.1+draco1) trixie; urgency=medium
+
+  * Deployment build of the minimal recurrence timezone correction on top of
+    official grommunio-web 5.3.15.gd98f70102-1+826.1. This version sorts after
+    that official package and does not reuse an official revision.
+  * Date.getTimezoneStruct() returns the current offset, with daylight fields
+    cleared, when the current year contains exactly one UTC offset change.
+    Fixed-offset and conventional daylight-time years keep the previous result.
+  * Configuration remains in /etc/grommunio-web. Locally modified conffiles,
+    including the Files Redis database setting, are preserved on upgrade and
+    rollback.
+  * Does not include Maps, Canadian PO Box, or later upstream changes.
+
+ -- grommunio <dev@grommunio.com>  Sat, 19 Dec 2026 12:15:00 -0600

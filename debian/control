@@ -1,0 +1,63 @@
+Source: grommunio-web
+Section: non-free/web
+Priority: optional
+Maintainer: grommunio <dev@grommunio.com>
+Build-Depends: debhelper-compat (= 13),
+ build-essential,
+ nodejs,
+ npm,
+ python3,
+ php-cli,
+ php-dev,
+ gettext,
+ make,
+ ca-certificates,
+ git
+Standards-Version: 4.7.2
+Rules-Requires-Root: no
+
+Package: grommunio-web
+Architecture: all
+Depends: system-user-groweb,
+ ${misc:Depends},
+ gromox (>= 1.27),
+ php-bcmath,
+ php-curl,
+ php-gd,
+ php-iconv,
+ php-json,
+ php-mbstring,
+ php-cli,
+ php-sqlite3,
+ php-sysvshm,
+ php-xml,
+ php-zip,
+ mapi-header-php (>= 2.5),
+ system-user-grommunio (>= 3),
+ grommunio-triggers
+Provides: grommunio-web-plugin-zdeveloper,
+ grommunio-web-plugin-webmanual,
+ grommunio-web-plugin-folderwidgets,
+ grommunio-web-plugin-quickitems,
+ grommunio-web-plugin-titlecounter,
+ grommunio-web-plugin-desktopnotifications,
+ grommunio-web-plugin-filepreviewer
+Conflicts: grommunio-web-plugin-zdeveloper,
+ grommunio-web-plugin-webmanual,
+ grommunio-web-plugin-folderwidgets,
+ grommunio-web-plugin-quickitems,
+ grommunio-web-plugin-titlecounter,
+ grommunio-web-plugin-desktopnotifications,
+ grommunio-web-plugin-filepreviewer
+Replaces: grommunio-web-plugin-zdeveloper,
+ grommunio-web-plugin-webmanual,
+ grommunio-web-plugin-folderwidgets,
+ grommunio-web-plugin-quickitems,
+ grommunio-web-plugin-titlecounter,
+ grommunio-web-plugin-desktopnotifications,
+ grommunio-web-plugin-filepreviewer
+Description: Web access for grommunio
+ Main web application for grommunio.
+ This deployment build adds the minimal recurrence timezone correction
+ on top of grommunio-web 5.3.15.gd98f70102-1+826.1. Recurrence expansion
+ against a live store is not part of the package build.

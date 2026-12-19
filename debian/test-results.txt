@@ -1,0 +1,11 @@
+JavaScript timezone regression
+7 passed, 0 failed (npm run test:timezone).
+
+Fixed-offset and conventional northern and southern daylight-time years keep
+the previous structure. A year with one offset change returns the current
+offset and no daylight period. The same suite fails those three cases on
+unmodified upstream Date.js.
+
+PHP syntax
+The Debian 13 workflow lints every server PHP file and reruns the JavaScript
+suite.
