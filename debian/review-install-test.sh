@@ -23,15 +23,18 @@ fail() {
 : > "$REPORT"
 say "Debian 13 package validation"
 
+say "installing validation tools"
 apt-get update
 apt-get install -y --no-install-recommends ca-certificates curl opensysusers init-system-helpers
+say "downloading official package"
 curl -fsSL -o "$OFFICIAL_DEB" "$OFFICIAL_URL"
-
+say "locating production package in $PARENT"
 mapfile -t built < <(find "$PARENT" -maxdepth 1 -type f -name 'grommunio-web_*+draco2*_all.deb')
 if [ "${#built[@]}" -ne 1 ]; then
 	fail "expected one production deb in $PARENT, found ${built[*]:-none}"
 fi
 REVIEW_DEB="${built[0]}"
+say "found $REVIEW_DEB"
 
 say "Official: $(dpkg-deb -f "$OFFICIAL_DEB" Version)"
 say "Package: $(dpkg-deb -f "$REVIEW_DEB" Version)"
