@@ -36,9 +36,12 @@ else
 	test -f "$OFFICIAL_SAVED"
 	cp "$OFFICIAL_SAVED" "$OFFICIAL_DEB"
 fi
-echo "$OFFICIAL_SHA256  $OFFICIAL_DEB" | sha256sum -c -
+actual="$(sha256sum "$OFFICIAL_DEB" | cut -d ' ' -f 1)"
+say "official package sha256 $actual"
+if [ "$actual" != "$OFFICIAL_SHA256" ]; then
+	fail "official package checksum mismatch"
+fi
 test "$(dpkg-deb -f "$OFFICIAL_DEB" Version)" = "5.3.15.gd98f70102-1+826.1"
-say "official package sha256 $OFFICIAL_SHA256"
 say "locating production package in $PARENT"
 mapfile -t built < <(find "$PARENT" -maxdepth 1 -type f -name 'grommunio-web_*+draco2*_all.deb')
 if [ "${#built[@]}" -ne 1 ]; then

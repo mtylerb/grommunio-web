@@ -101,8 +101,13 @@ jobs:
           set -e
           if [ "$status" -ne 0 ]; then
             echo "::error::package job exit ${status}"
-            tail -n 20 build.log | tr '\n' '|' | fold -w 900 | while IFS= read -r line; do
-              echo "::error::tail:${line}"
+            if [ -f validation-report.txt ]; then
+              tr '\n' '|' < validation-report.txt | fold -w 900 | while IFS= read -r line; do
+                echo "::error::report:${line}"
+              done
+            fi
+            tail -n 8 build.log | while IFS= read -r line; do
+              echo "::error::${line}"
             done
             exit "$status"
           fi
