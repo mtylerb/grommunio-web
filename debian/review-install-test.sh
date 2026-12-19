@@ -5,6 +5,8 @@ set -eu
 
 OFFICIAL_URL="https://download.grommunio.com/community/Debian_13/pool/main/g/grommunio-web/grommunio-web_5.3.15.gd98f70102-1+826.1_all.deb"
 OFFICIAL_DEB="/tmp/grommunio-web_official.deb"
+OFFICIAL_SHA256="8fd575ef4556ce7e76bde634c9eaeef90fcc5f6d4920722d17dd8de992bf76c8e"
+OFFICIAL_SAVED="debian/official/grommunio-web_5.3.15.gd98f70102-1+826.1_all.deb"
 REPORT="${1:-validation-report.txt}"
 ROOT="$(pwd)"
 PARENT="$(dirname "$ROOT")"
@@ -27,7 +29,16 @@ say "installing validation tools"
 apt-get update
 apt-get install -y --no-install-recommends ca-certificates curl opensysusers init-system-helpers
 say "downloading official package"
-curl -fsSL -o "$OFFICIAL_DEB" "$OFFICIAL_URL"
+if curl -fsSL -o "$OFFICIAL_DEB" "$OFFICIAL_URL"; then
+	say "downloaded official package from $OFFICIAL_URL"
+else
+	say "official download URL is unavailable; using the saved official package"
+	test -f "$OFFICIAL_SAVED"
+	cp "$OFFICIAL_SAVED" "$OFFICIAL_DEB"
+fi
+echo "$OFFICIAL_SHA256  $OFFICIAL_DEB" | sha256sum -c -
+test "$(dpkg-deb -f "$OFFICIAL_DEB" Version)" = "5.3.15.gd98f70102-1+826.1"
+say "official package sha256 $OFFICIAL_SHA256"
 say "locating production package in $PARENT"
 mapfile -t built < <(find "$PARENT" -maxdepth 1 -type f -name 'grommunio-web_*+draco2*_all.deb')
 if [ "${#built[@]}" -ne 1 ]; then

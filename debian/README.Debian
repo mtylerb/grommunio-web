@@ -7,6 +7,13 @@ is distinct from an official +826.2 upload and from the earlier review
 revision +draco1. It contains the recurrence timezone correction and the
 Maps geocoding correction from fix/maps-geocoding.
 
+The public Debian 13 pool replaced 5.3.15 with 5.3.18 on 2026-12-19. The
+compatibility test still uses official 5.3.15.gd98f70102-1+826.1. It
+downloads that package when the original URL is available, and otherwise
+uses the saved copy in debian/official. The saved file is checked against
+SHA-256 8fd575ef4556ce7e76bde634c9eaeef90fcc5f6d4920722d17dd8de992bf76c8e
+before the layout comparison, install, upgrade and rollback.
+
 The installed layout follows that official package:
 
 - compiled client, server and plugins under /usr/share/grommunio-web
