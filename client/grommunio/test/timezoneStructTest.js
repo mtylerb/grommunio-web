@@ -462,6 +462,78 @@ test('consecutive single-transition years fall back to the reference offset', fu
 	assertFixed(DateApi.getTimezoneStruct(localNoon(2026, 0, 15)), 0);
 });
 
+test('absent timezone fields stay repairable and an explicit UTC series is kept', function() {
+	const absent = {};
+	const utc = {};
+
+	FIELDS.forEach(function(name) {
+		absent[name] = null;
+		utc[name] = 0;
+	});
+
+	// Ext.data.Types.INT.convert. useNull is set on the appointment fields so an
+	// omitted value stays null. The historical default turned that omission into 0.
+	function extInt(value, useNull) {
+		return value !== undefined && value !== null && value !== ''
+			? parseInt(String(value).replace(/,/g, ''), 10)
+			: (useNull ? null : 0);
+	}
+
+	assert.equal(extInt(undefined, false), 0);
+	assert.equal(extInt(undefined, true), null);
+	assert.equal(extInt(0, true), 0);
+	assert.equal(extInt(null, true), null);
+
+	const record = fs.readFileSync(path.join(__dirname, '..', 'calendar', 'AppointmentRecord.js'), 'utf8');
+	[
+		"name: 'timezone'",
+		"name: 'timezone_timezonedst'",
+		"name: 'timezone_dstendmonth'",
+		"name: 'timezone_dstendweek'",
+		"name: 'timezone_dstendday'",
+		"name: 'timezone_dstendhour'",
+		"name: 'timezone_dststartmonth'",
+		"name: 'timezone_dststartweek'",
+		"name: 'timezone_dststartday'",
+		"name: 'timezone_dststarthour'"
+	].forEach(function(field) {
+		const line = record.split('\n').find(function(entry) {
+			return entry.indexOf(field) !== -1;
+		});
+
+		assert.equal(line.indexOf('useNull: true') !== -1, true, field);
+		assert.equal(line.indexOf('defaultValue: null') !== -1, true, field);
+	});
+
+	assert.equal(DateApi.isCompleteTimezoneStruct(utc), true);
+	assert.equal(DateApi.isCompleteTimezoneStruct(absent), false);
+	const dateOnlyStart = new Date(Date.UTC(2026, 0, 1));
+
+	assert.equal(
+		DateApi.timezoneStructForSeries(utc, dateOnlyStart, {dateOnly: true}),
+		utc
+	);
+
+	useZone(abolishOntoDaylight);
+	const repaired = DateApi.timezoneStructForSeries(absent, dateOnlyStart, {dateOnly: true});
+
+	assertFixed(repaired, 360);
+	assert.notDeepEqual(repaired, utc);
+
+	if (ianaDatabase().supported('America/Edmonton')) {
+		useIana('America/Edmonton');
+		const edmonton = DateApi.timezoneStructForSeries(absent, dateOnlyStart, {dateOnly: true});
+
+		assert.equal(DateApi.isCompleteTimezoneStruct(edmonton), true);
+		assert.notDeepEqual(edmonton, utc);
+		assert.notEqual(edmonton.timezone, 0);
+		assert.equal(
+			DateApi.timezoneStructForSeries(utc, dateOnlyStart, {dateOnly: true}),
+			utc
+		);
+	}
+});
+
 test('IANA zones from the host timezone database', function() {
 	const database = ianaDatabase();
 

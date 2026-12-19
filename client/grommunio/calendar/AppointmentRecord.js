@@ -70,17 +70,20 @@ Grommunio.calendar.AppointmentRecordFields = [
 	{name: 'recurrence_startocc', mapping: 'startocc', type: 'int', forceProtocol: true},
 	{name: 'recurrence_endocc', mapping: 'endocc', type: 'int', forceProtocol: true},
 	// TODO: Move all Timezone properties into a single object
-	{name: 'timezone', type: 'int', forceProtocol: true},
+	// useNull keeps an omitted property null. Ext otherwise stores 0, and an
+	// all-zero struct is a genuine UTC series, so a missing Alberta rule would
+	// be kept instead of repaired.
+	{name: 'timezone', type: 'int', useNull: true, defaultValue: null, forceProtocol: true},
 	{name: 'timezone_unk', mapping: 'unk', type: 'int', forceProtocol: true},
-	{name: 'timezone_timezonedst', mapping: 'timezonedst', type: 'int', forceProtocol: true},
-	{name: 'timezone_dstendmonth', mapping: 'dstendmonth', type: 'int', forceProtocol: true},
-	{name: 'timezone_dstendweek', mapping: 'dstendweek', type: 'int', forceProtocol: true},
-	{name: 'timezone_dstendday', mapping: 'dstendday', type: 'int', forceProtocol: true},
-	{name: 'timezone_dstendhour', mapping: 'dstendhour', type: 'int', forceProtocol: true},
-	{name: 'timezone_dststartmonth', mapping: 'dststartmonth', type: 'int', forceProtocol: true},
-	{name: 'timezone_dststartweek', mapping: 'dststartweek', type: 'int', forceProtocol: true},
-	{name: 'timezone_dststartday', mapping: 'dststartday', type: 'int', forceProtocol: true},
-	{name: 'timezone_dststarthour', mapping: 'dststarthour', type: 'int', forceProtocol: true}
+	{name: 'timezone_timezonedst', mapping: 'timezonedst', type: 'int', useNull: true, defaultValue: null, forceProtocol: true},
+	{name: 'timezone_dstendmonth', mapping: 'dstendmonth', type: 'int', useNull: true, defaultValue: null, forceProtocol: true},
+	{name: 'timezone_dstendweek', mapping: 'dstendweek', type: 'int', useNull: true, defaultValue: null, forceProtocol: true},
+	{name: 'timezone_dstendday', mapping: 'dstendday', type: 'int', useNull: true, defaultValue: null, forceProtocol: true},
+	{name: 'timezone_dstendhour', mapping: 'dstendhour', type: 'int', useNull: true, defaultValue: null, forceProtocol: true},
+	{name: 'timezone_dststartmonth', mapping: 'dststartmonth', type: 'int', useNull: true, defaultValue: null, forceProtocol: true},
+	{name: 'timezone_dststartweek', mapping: 'dststartweek', type: 'int', useNull: true, defaultValue: null, forceProtocol: true},
+	{name: 'timezone_dststartday', mapping: 'dststartday', type: 'int', useNull: true, defaultValue: null, forceProtocol: true},
+	{name: 'timezone_dststarthour', mapping: 'dststarthour', type: 'int', useNull: true, defaultValue: null, forceProtocol: true}
 ];
 
 /**
@@ -728,6 +731,8 @@ Grommunio.calendar.AppointmentRecord = Ext.extend(Grommunio.core.data.MessageRec
 	 * series start would replace a saved rule with the browser's data for that
 	 * historical year. A missing or incomplete struct is rebuilt, which is how an
 	 * explicit recurrence edit repairs the empty single-transition result.
+	 * Omitted fields are null. They must not be confused with an explicit UTC
+	 * series, whose bias and daylight fields are all zero.
 	 * The rebuilt fields use {@link Date#getTimezoneStruct}.
 	 *
 	 * @param {Date} [referenceDate] Year selector used only when the stored struct
