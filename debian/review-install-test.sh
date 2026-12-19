@@ -24,7 +24,7 @@ fail() {
 say "Debian 13 package validation"
 
 apt-get update
-apt-get install -y --no-install-recommends ca-certificates curl systemd-sysusers init-system-helpers
+apt-get install -y --no-install-recommends ca-certificates curl opensysusers init-system-helpers
 curl -fsSL -o "$OFFICIAL_DEB" "$OFFICIAL_URL"
 
 mapfile -t built < <(find "$PARENT" -maxdepth 1 -type f -name 'grommunio-web_*+draco1*_all.deb')

@@ -62,6 +62,7 @@ jobs:
           src="$(pwd)"
           parent="$(dirname "$src")"
           name="$(basename "$src")"
+          set +e
           docker run --rm \
             -v "$parent":/work \
             -w "/work/$name" \
@@ -83,15 +84,24 @@ jobs:
                 ca-certificates \
                 git \
                 curl \
-                systemd-sysusers \
+                opensysusers \
                 init-system-helpers
               git config --global --add safe.directory "$PWD"
               dpkg-buildpackage -us -uc -b
               bash debian/review-install-test.sh "$PWD/validation-report.txt"
-            '
+            ' > build.log 2>&1
+          status=$?
+          set -e
+          if [ "$status" -ne 0 ]; then
+            tail -n 60 build.log | while IFS= read -r line; do
+              echo "::error::${line}"
+            done
+            exit "$status"
+          fi
           mkdir -p artifacts
           cp "$parent"/grommunio-web_* artifacts/
           cp validation-report.txt artifacts/validation-report.txt
+          cp build.log artifacts/build.log
           (cd artifacts && sha256sum grommunio-web_* validation-report.txt | tee SHA256SUMS)
 
       - uses: actions/upload-artifact@v4
