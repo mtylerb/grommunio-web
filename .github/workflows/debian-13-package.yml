@@ -86,6 +86,10 @@ jobs:
                 curl \
                 opensysusers \
                 init-system-helpers
+              curl -fsSL -o /tmp/node.tar.gz https://nodejs.org/dist/v22.24.0/node-v22.24.0-linux-x64.tar.gz
+              tar -xzf /tmp/node.tar.gz -C /usr/local --strip-components=1
+              export PATH="/usr/local/bin:$PATH"
+              node -v
               git config --global --add safe.directory "$PWD"
               dpkg-buildpackage -us -uc -b
               bash debian/review-install-test.sh "$PWD/validation-report.txt"
