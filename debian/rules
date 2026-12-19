@@ -1,0 +1,71 @@
+#!/usr/bin/make -f
+
+INSTDIR=$(CURDIR)/debian/grommunio-web
+WABASE=/usr/share/grommunio-web
+HEADERBASE=/usr/share/php-mapi/includes
+WACONFBASE=/etc/grommunio-web
+WA=$(INSTDIR)$(WABASE)
+TREE=$(CURDIR)/build-tree
+phpdir := $(shell readlink -f $$(php-config --ini-path)/..)
+
+export DH_VERBOSE=1
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	npm ci
+	$(MAKE) deploy DESTDIR=$(TREE)
+
+override_dh_auto_test:
+	node --test client/grommunio/test/timezoneStructTest.js
+	node --test plugins/maps/tests/MapsTab.test.cjs
+
+override_dh_auto_clean:
+	rm -rf $(TREE) debian/grommunio-web.sysusers
+	dh_auto_clean || true
+
+override_dh_auto_install:
+	install -d -m 755 $(WA)
+	install -d -m 755 $(INSTDIR)$(WACONFBASE)
+	dpkg-parsechangelog -S Version > $(WA)/version
+	dpkg-parsechangelog -S Version | sha1sum | cut -b 1-8 > $(WA)/cachebuster
+
+	cp -a $(TREE)/client $(TREE)/server $(TREE)/plugins $(TREE)/*.php $(TREE)/*.dist $(WA)/
+	install -m 644 LICENSE.txt $(WA)/LICENSE.txt
+
+	mkdir -p $(INSTDIR)/usr/share/grommunio-common/nginx/locations.d
+	install -m 644 build/grommunio-web.conf $(INSTDIR)/usr/share/grommunio-common/nginx/locations.d/grommunio-web.conf
+	mkdir -p $(INSTDIR)/usr/share/grommunio-common/nginx/upstreams.d
+	sed 's#/run/php-fpm/#/run/php/#g' build/grommunio-web-upstream.conf > $(INSTDIR)/usr/share/grommunio-common/nginx/upstreams.d/grommunio-web.conf
+
+	mkdir -p "$(INSTDIR)$(phpdir)/fpm/pool.d"
+	sed 's#/run/php-fpm/#/run/php/#g' build/pool-grommunio-web.conf > "$(INSTDIR)$(phpdir)/fpm/pool.d/pool-grommunio-web.conf"
+
+	install -D -m 0755 build/grommunio-web-session-cleanup $(INSTDIR)/usr/libexec/grommunio-web/session-cleanup
+	install -D -m 0644 build/grommunio-web-session-cleanup.service $(INSTDIR)/usr/lib/systemd/system/grommunio-web-session-cleanup.service
+	install -D -m 0644 build/grommunio-web-session-cleanup.timer $(INSTDIR)/usr/lib/systemd/system/grommunio-web-session-cleanup.timer
+
+	mv $(WA)/config.php.dist $(INSTDIR)$(WACONFBASE)/config.php
+	ln -sf $(WACONFBASE)/config.php $(WA)/config.php
+	ln -sfrn $(HEADERBASE) $(WA)/server/includes/mapi
+	rm -f $(WA)/debug.php.dist
+	mkdir -p $(INSTDIR)/var/lib/grommunio-web/tmp
+	mkdir -p $(INSTDIR)/var/lib/grommunio-web/sqlite-index
+	mkdir -p $(INSTDIR)/var/lib/grommunio-web/session
+
+	set -e; for dir in $(WA)/plugins/*; do \
+		plugindir=$$(basename "$$dir"); \
+		if [ -f "$$dir/config.php" ]; then \
+			mv "$$dir/config.php" "$(INSTDIR)/etc/grommunio-web/config-$$plugindir.php"; \
+			ln -s "/etc/grommunio-web/config-$$plugindir.php" "$$dir/config.php"; \
+		fi; \
+	done
+
+	rm -rf $(WA)/build
+	install -d $(INSTDIR)/var/cache/grommunio-auth/adaptor-config
+	install -d $(INSTDIR)/usr/share/grommunio-auth/adaptor-config-scripts
+	install -m 755 debian/setup-gk-app-g-web $(INSTDIR)/usr/share/grommunio-auth/adaptor-config-scripts/setup-gk-app-g-web
+	ln -s setup-gk-app-g-web $(INSTDIR)/usr/share/grommunio-auth/adaptor-config-scripts/delete-gk-app-g-web
+	install -D build/sysuser.conf debian/grommunio-web.sysusers
+	dh_installsysusers

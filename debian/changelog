@@ -1,0 +1,29 @@
+grommunio-web (5.3.15.gd98f70102-1+826.1+draco2) trixie; urgency=medium
+
+  * Combined production build of the recurrence timezone correction and the
+    Maps geocoding correction. This version sorts after official
+    grommunio-web 5.3.15.gd98f70102-1+826.1 and after the earlier review
+    revision 1+826.1+draco1.
+  * A missing legacy timezone stays null instead of becoming an all-zero UTC
+    struct. An explicit UTC series is left unchanged, and a missing Alberta
+    series can be repaired when recurrence is edited.
+  * Canadian PO Box lines are removed from Maps geocoding queries. The
+    packaged Maps plugin is the validated fix/maps-geocoding source.
+  * Configuration remains in /etc/grommunio-web. Locally modified conffiles
+    are preserved on upgrade and rollback.
+
+ -- grommunio <dev@grommunio.com>  Sat, 19 Dec 2026 11:30:00 -0600
+
+grommunio-web (5.3.15.gd98f70102-1+826.1+draco1) trixie; urgency=medium
+
+  * Review build of the recurrence timezone correction. This version sorts
+    after official grommunio-web 5.3.15.gd98f70102-1+826.1 and does not reuse
+    an official revision.
+  * A missing legacy timezone stays null instead of becoming an all-zero UTC
+    struct. An explicit UTC series is left unchanged, and a missing Alberta
+    series can be repaired when recurrence is edited.
+  * Configuration remains in /etc/grommunio-web. Locally modified conffiles are
+    preserved on upgrade and rollback.
+  * Does not include the private Maps or Canadian PO Box changes.
+
+ -- grommunio <dev@grommunio.com>  Fri, 18 Dec 2026 21:10:00 -0600

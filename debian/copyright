@@ -1,0 +1,15 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Source: https://github.com/grommunio/grommunio-web
+Upstream-Name: grommunio-web
+Upstream-Contact: grommunio <dev@grommunio.com>
+
+Files: *
+Copyright: 2020-2026 grommunio GmbH
+           2016 Kopano and its licensors
+           2005-2016 Zarafa B.V. and its licensors
+License: AGPL-3.0-or-later
+ This package is released under the GNU Affero General Public License
+ version 3 or later. The license text is in LICENSE.txt.
+ On Debian systems, the GNU General Public License version 3 is in
+ /usr/share/common-licenses/GPL-3.
+ Third-party files under client/ keep the license notices shipped with them.

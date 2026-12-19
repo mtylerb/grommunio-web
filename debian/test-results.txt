@@ -1,0 +1,19 @@
+JavaScript timezone regression
+17 passed, 0 failed (node --test client/grommunio/test/timezoneStructTest.js).
+
+The run includes absent timezone fields versus an explicit all-zero UTC series,
+and America/Edmonton from the host IANA database when that zone is installed.
+An omitted Ext integer becomes 0; the appointment fields set useNull so an
+omitted timezone stays null and can be repaired. Explicit zeros stay a UTC series.
+
+JavaScript Maps regression
+5 passed, 0 failed (node --test plugins/maps/tests/MapsTab.test.cjs).
+
+Canadian PO Box lines are removed from the geocoding query. Only the exact
+country and complete street lines trigger removal. A box-only street does not
+reach the provider. The initial view stays Vienna, and the current physical
+destination keeps the original marker, popup and zoom.
+
+PHP syntax
+No PHP files changed in this revision. The Debian 13 workflow lints every
+server PHP file and reruns both JavaScript suites.

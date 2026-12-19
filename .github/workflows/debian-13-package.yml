@@ -1,0 +1,117 @@
+# Debian 13 production build for the recurrence timezone correction and the
+# Maps geocoding correction. Recurrence expansion against a live gromox store
+# is not run here. The package job installs the official 5.3.15 package,
+# upgrades to this build, and rolls back, in a Debian 13 container.
+
+name: Debian 13 package
+
+on:
+  push:
+    branches:
+      - production/draco
+    workflow_dispatch:
+
+jobs:
+  tests:
+    name: Regression tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install PHP
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y php-cli
+
+      - name: JavaScript dependencies
+        run: npm ci
+
+      - name: Timezone, Maps regression and PHP syntax
+        run: |
+          set -o pipefail
+          {
+            echo "JavaScript timezone regression"
+            npm run test:timezone
+            echo
+            echo "JavaScript Maps regression"
+            node --test plugins/maps/tests/MapsTab.test.cjs
+            echo
+            echo "PHP syntax"
+            find server -name '*.php' -print0 | xargs -0 -n1 php -l
+          } | tee test-results.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: test-results.txt
+
+  package:
+    name: Debian 13 binary package
+    runs-on: ubuntu-24.04
+    needs: tests
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build and test the package inside Debian 13
+        run: |
+          set -eu
+          src="$(pwd)"
+          parent="$(dirname "$src")"
+          name="$(basename "$src")"
+          set +e
+          docker run --rm \
+            -v "$parent":/work \
+            -w "/work/$name" \
+            debian:trixie \
+            bash -lc '
+              set -eu
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update
+              apt-get install -y --no-install-recommends \
+                build-essential \
+                debhelper \
+                nodejs \
+                npm \
+                python3 \
+                php-cli \
+                php-dev \
+                gettext \
+                make \
+                ca-certificates \
+                git \
+                curl \
+                opensysusers \
+                init-system-helpers
+              curl -fsSL -o /tmp/node.tar.gz https://nodejs.org/dist/v22.24.0/node-v22.24.0-linux-x64.tar.gz
+              tar -xzf /tmp/node.tar.gz -C /usr/local --strip-components=1
+              export PATH="/usr/local/bin:$PATH"
+              node -v
+              git config --global --add safe.directory "$PWD"
+              dpkg-buildpackage -us -uc -b
+              bash debian/review-install-test.sh "$PWD/validation-report.txt"
+            ' > build.log 2>&1
+          status=$?
+          set -e
+          if [ "$status" -ne 0 ]; then
+            tail -n 12 build.log | while IFS= read -r line; do
+              echo "::error::${line}"
+            done
+            exit "$status"
+          fi
+          mkdir -p artifacts
+          cp "$parent"/grommunio-web_* artifacts/
+          cp validation-report.txt artifacts/validation-report.txt
+          cp build.log artifacts/build.log
+          (cd artifacts && sha256sum grommunio-web_* validation-report.txt | tee SHA256SUMS)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: debian-13-package
+          path: artifacts/
