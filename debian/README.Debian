@@ -37,7 +37,7 @@ still declares >= 2.1.26.
 The public Debian 13 pool no longer hosts 5.3.15.gd98f70102-1+826.1. The
 compatibility test downloads that package when the original URL is available,
 and otherwise uses the saved copy in debian/official after checking SHA-256
-8fd575ef4556ce7e76bde634c9eaeef90fcc5f6d4920722d17dd8de992bf76c8e.
+8fd575ef4556ce7e76bde634c9eaef90fcc5f6d4920722d17dd8de992bf76c8e.
 
 The packaged Files configuration keeps PLUGIN_FILES_REDIS_DATABASE at 1, the
 value in the official 5.3.15 package. A locally modified

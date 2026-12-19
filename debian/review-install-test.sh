@@ -5,7 +5,7 @@ set -eu
 
 OFFICIAL_URL="https://download.grommunio.com/community/Debian_13/pool/main/g/grommunio-web/grommunio-web_5.3.15.gd98f70102-1+826.1_all.deb"
 OFFICIAL_DEB="/tmp/grommunio-web_official.deb"
-OFFICIAL_SHA256="8fd575ef4556ce7e76bde634c9eaeef90fcc5f6d4920722d17dd8de992bf76c8e"
+OFFICIAL_SHA256="8fd575ef4556ce7e76bde634c9eaef90fcc5f6d4920722d17dd8de992bf76c8e"
 OFFICIAL_SAVED="debian/official/grommunio-web_5.3.15.gd98f70102-1+826.1_all.deb"
 REPORT="${1:-validation-report.txt}"
 ROOT="$(pwd)"
