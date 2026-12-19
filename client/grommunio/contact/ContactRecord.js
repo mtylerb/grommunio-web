@@ -264,11 +264,14 @@ Grommunio.contact.ContactRecord = Ext.extend(Grommunio.core.data.IPMRecord, {
 
 	/**
 	 * Update the legacy timezone properties used for the yearly birthday and
-	 * anniversary appointments. The rule is the browser zone for the current
-	 * year (See {@link Date#getTimezoneStruct}). The historical birthday is not
-	 * the recurrence-start year: a birth date decades ago would select obsolete
-	 * daylight rules, and a legacy MAPI timezone structure cannot change from
-	 * year to year.
+	 * anniversary appointments (See {@link Date#getTimezoneStruct}).
+	 *
+	 * These fields are not a timezone rule stored on the contact. Every save
+	 * rebuilds them from the current browser year and the server writes that
+	 * rule onto the birthday appointment. The historical birthday is not passed:
+	 * a birth year would select obsolete daylight rules, and the legacy structure
+	 * cannot change from year to year. There is no date-only flag because no
+	 * recurrence-start timestamp is consulted.
 	 */
 	updateTimezoneInformation: function()
 	{

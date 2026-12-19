@@ -728,35 +728,47 @@ Ext.apply(Date, {
 	 * Note that this doesn't work for many strange DST changes, see
 	 * http://webexhibits.org/daylightsaving/g.html
 	 *
-	 * A legacy MAPI timezone structure has one standard bias and at most one daylight
-	 * period, repeated every year. A civil year with exactly one offset change (a zone
-	 * introducing or abolishing seasonal time) cannot be stored as that period. The
-	 * following year is inspected instead. Two transitions there mean the zone adopted
-	 * a recurring daylight rule, and that rule is stored. No transitions there mean the
-	 * zone settled on a fixed offset, and that offset is stored with the daylight fields
-	 * cleared. Occurrences on the other side of the one-time change can still be off by
-	 * the daylight delta. A year that already has zero or two transitions keeps that
-	 * rule, including when a later year abolishes daylight time.
+	 * A legacy MAPI timezone structure (PidLidTimeZoneStruct) has one standard bias
+	 * and at most one daylight period, and that single rule is applied to every
+	 * occurrence. It cannot express a later abolition or introduction, a second
+	 * daylight period, or a different rule for a historical year. A civil year
+	 * with exactly one offset change cannot be stored as that period. The
+	 * following year is inspected instead. Two transitions there mean the zone
+	 * adopted a recurring daylight rule, and that rule is stored. No transitions
+	 * there mean the zone settled on a fixed offset, and that offset is stored
+	 * with the daylight fields cleared. Occurrences on the other side of the
+	 * one-time change can still be off by the daylight delta. A year that already
+	 * has zero or two transitions keeps that rule, including when a later year
+	 * abolishes daylight time.
 	 *
-	 * @param {Date} [referenceDate] Recurrence start, or any date in the year whose rule
-	 * should be stored. Omitted means the current date. A value at UTC midnight is a
-	 * date-only recurrence start (stored via {@link Date#fromUTC}) and its UTC calendar
-	 * year is used; otherwise the local year is used. Contact birthdays must not pass
-	 * the historical birthday: the yearly appointment follows the rules in effect now.
+	 * The server stores this struct as sent. It does not derive the bias from the
+	 * IANA name, and it does not reinterpret a saved series against later zone data.
+	 * {@link Date#timezoneStructForSeries} therefore keeps a complete struct already
+	 * stored on a series. Contact birthdays must not pass the historical birthday:
+	 * the yearly appointment follows the rules in effect now.
+	 *
+	 * @param {Date} [referenceDate] Instant, or a date-only recurrence start, in
+	 * the year whose rule should be stored. Omitted means the current instant.
+	 * @param {Object} [options]
+	 * @param {Boolean} [options.dateOnly] Set only by a caller that holds a
+	 * date-only recurrence start stored with {@link Date#fromUTC}. The civil date
+	 * is then the UTC Y-M-D. Omitted or false uses the local calendar year of the
+	 * instant, including a timed appointment that falls at 00:00 UTC.
 	 * @return {Object} timezone, timezonedst and the eight daylight fields. The scan
 	 * stops after two transitions, so a year with more changes is still described by
 	 * the first two. An empty object is returned only when a scan result is neither
 	 * zero nor two transitions.
 	 * @static
 	 */
-	getTimezoneStruct: function(referenceDate)
+	getTimezoneStruct: function(referenceDate, options)
 	{
-		var year = Date.timezoneRuleYear(referenceDate);
+		var dateOnly = !!(options && options.dateOnly);
+		var year = Date.timezoneRuleYear(referenceDate, dateOnly);
 		var scanned = Date.scanTimezoneTransitions(year);
 
 		// One change in the reference year is not a recurring daylight period.
 		if (scanned.switchCount === 1) {
-			scanned = Date.resolveSingleTimezoneTransition(year, referenceDate);
+			scanned = Date.resolveSingleTimezoneTransition(year, referenceDate, dateOnly);
 		}
 
 		return Date.timezoneStructFromScan(scanned);
@@ -765,21 +777,22 @@ Ext.apply(Date, {
 	/**
 	 * Year whose Sunday samples select the legacy timezone rule.
 	 * @param {Date} referenceDate
+	 * @param {Boolean} dateOnly True when referenceDate is an explicit date-only value
 	 * @return {Number}
 	 * @private
 	 * @static
 	 */
-	timezoneRuleYear: function(referenceDate)
+	timezoneRuleYear: function(referenceDate, dateOnly)
 	{
 		if (!Ext.isDate(referenceDate) || isNaN(referenceDate.getTime())) {
 			return (new Date()).getFullYear();
 		}
 
-		// fromUTC() of local midnight is UTC midnight. The calendar date is in
-		// the UTC fields; west of Greenwich the local fields can fall in the
-		// previous year (1 January local becomes 31 December).
-		if (referenceDate.getUTCHours() === 0 && referenceDate.getUTCMinutes() === 0 &&
-				referenceDate.getUTCSeconds() === 0 && referenceDate.getUTCMilliseconds() === 0) {
+		// Callers pass dateOnly for a fromUTC() recurrence start. West of Greenwich
+		// that UTC midnight is still the previous local evening, so the local year
+		// would be wrong. A timed instant is never detected by its clock time:
+		// 00:00 UTC is a real appointment in other zones.
+		if (dateOnly === true) {
 			return referenceDate.getUTCFullYear();
 		}
 
@@ -847,11 +860,12 @@ Ext.apply(Date, {
 	 * offset in effect on the reference date is stored with no daylight period.
 	 * @param {Number} year Reference year that contained exactly one transition
 	 * @param {Date} referenceDate
+	 * @param {Boolean} dateOnly True when referenceDate is an explicit date-only value
 	 * @return {Object} scan result with switchCount 0 or 2
 	 * @private
 	 * @static
 	 */
-	resolveSingleTimezoneTransition: function(year, referenceDate)
+	resolveSingleTimezoneTransition: function(year, referenceDate, dateOnly)
 	{
 		var next = Date.scanTimezoneTransitions(year + 1);
 
@@ -867,13 +881,99 @@ Ext.apply(Date, {
 			};
 		}
 
-		var sample = Ext.isDate(referenceDate) && !isNaN(referenceDate.getTime()) ? referenceDate : new Date();
+		var sample = new Date();
+		if (Ext.isDate(referenceDate) && !isNaN(referenceDate.getTime())) {
+			// A date-only UTC midnight can fall on the previous local day.
+			// Sample noon on its civil date instead of that previous evening.
+			sample = dateOnly === true
+				? new Date(referenceDate.getUTCFullYear(), referenceDate.getUTCMonth(), referenceDate.getUTCDate(), 12, 0, 0, 0)
+				: referenceDate;
+		}
 
 		return {
 			switchCount : 0,
 			tzswitch : [],
 			offset : sample.getTimezoneOffset()
 		};
+	},
+
+	/**
+	 * A legacy struct the recurrence engine can apply: one finite bias, and either
+	 * no daylight period or one period with distinct months. The empty object
+	 * produced for a single transition before this correction is not complete.
+	 * @param {Object} tz timezone, timezonedst and the eight daylight fields
+	 * @return {Boolean}
+	 * @static
+	 */
+	isCompleteTimezoneStruct: function(tz)
+	{
+		var names = [
+			'timezone', 'timezonedst',
+			'dststartday', 'dststartweek', 'dststartmonth', 'dststarthour',
+			'dstendday', 'dstendweek', 'dstendmonth', 'dstendhour'
+		];
+		var index, value;
+
+		if (!tz || typeof tz !== 'object') {
+			return false;
+		}
+
+		for (index = 0; index < names.length; index++) {
+			value = tz[names[index]];
+			if (typeof value !== 'number' || !isFinite(value) || Math.floor(value) !== value) {
+				return false;
+			}
+		}
+
+		if (tz.timezone < -18 * 60 || tz.timezone > 18 * 60 || tz.timezonedst < -180 || tz.timezonedst > 180) {
+			return false;
+		}
+
+		if (tz.timezonedst === 0) {
+			return tz.dststartday === 0 && tz.dststartweek === 0 && tz.dststartmonth === 0 && tz.dststarthour === 0 &&
+				tz.dstendday === 0 && tz.dstendweek === 0 && tz.dstendmonth === 0 && tz.dstendhour === 0;
+		}
+
+		return tz.dststartmonth >= 1 && tz.dststartmonth <= 12 &&
+			tz.dstendmonth >= 1 && tz.dstendmonth <= 12 &&
+			tz.dststartmonth !== tz.dstendmonth &&
+			tz.dststartweek >= 1 && tz.dststartweek <= 5 &&
+			tz.dstendweek >= 1 && tz.dstendweek <= 5 &&
+			tz.dststartday >= 0 && tz.dststartday <= 6 &&
+			tz.dstendday >= 0 && tz.dstendday <= 6 &&
+			tz.dststarthour >= 0 && tz.dststarthour <= 23 &&
+			tz.dstendhour >= 0 && tz.dstendhour <= 23;
+	},
+
+	/**
+	 * Rule to send for a series. A complete struct already stored on the item is
+	 * returned unchanged: rescanning its start year would replace that rule with
+	 * the browser's historical data for that year, which a legacy structure cannot
+	 * correct later. A missing or incomplete struct is rebuilt so an explicit
+	 * recurrence edit can repair the empty result of the single-transition bug.
+	 * When no complete rule can be built, null is returned and the caller leaves
+	 * the record alone.
+	 *
+	 * @param {Object} existing Struct currently stored on the record, or null
+	 * @param {Date} referenceDate
+	 * @param {Object} [options] Passed to {@link Date#getTimezoneStruct}
+	 * @return {Object|null}
+	 * @static
+	 */
+	timezoneStructForSeries: function(existing, referenceDate, options)
+	{
+		var built;
+
+		if (Date.isCompleteTimezoneStruct(existing)) {
+			return existing;
+		}
+
+		built = Date.getTimezoneStruct(referenceDate, options);
+		if (!Date.isCompleteTimezoneStruct(built)) {
+			return null;
+		}
+
+		return built;
 	},
 
 	/**

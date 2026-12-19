@@ -262,8 +262,11 @@ Grommunio.common.recurrence.dialogs.RecurrenceContentPanel = Ext.extend(Grommuni
 
 		// Appointments carry timezone and human-readable pattern properties. Task
 		// recurrence is date based and is stored solely in PidLidTaskRecurrence.
+		// recurrence_start is a date-only fromUTC() value. Say so explicitly:
+		// a timed appointment can also fall at 00:00 UTC. A complete struct
+		// already on the series is kept; a missing one is repaired here.
 		if (Ext.isFunction(record.updateTimezoneInformation)) {
-			record.updateTimezoneInformation();
+			record.updateTimezoneInformation(record.get('recurrence_start'), {dateOnly: true});
 		}
 		if (Ext.isFunction(record.generateRecurringPattern)) {
 			record.set('recurring_pattern', record.generateRecurringPattern());

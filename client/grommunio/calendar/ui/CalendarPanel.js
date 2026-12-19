@@ -1173,7 +1173,9 @@ Grommunio.calendar.ui.CalendarPanel = Ext.extend(Ext.Panel, {
 			'recurrence_nday': copiedRecord.get('recurrence_nday')
 		});
 		record.set('recurring_pattern', record.generateRecurringPattern());
-		record.updateTimezoneInformation();
+		// New copy: no stored series rule. startDate is a local instant (noon for
+		// an all-day copy), not a fromUTC() date-only value.
+		record.updateTimezoneInformation(startDate, {dateOnly: false});
 	},
 
 	/**

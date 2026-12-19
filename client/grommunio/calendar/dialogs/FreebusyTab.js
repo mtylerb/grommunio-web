@@ -325,9 +325,10 @@ Grommunio.calendar.dialogs.FreebusyTab = Ext.extend(Ext.form.FormPanel, {
 		// Add some necessary properties while time information of
 		// recurring meeting gets updated from scheduler.
 		if(record.isRecurring() && record.isMeeting()) {
-			// The series start is written below; pass the new local start so a
-			// year boundary is not resolved from the previous recurrence_start.
-			record.updateTimezoneInformation(startDate);
+			// startDate is a local instant, not a date-only recurrence start.
+			// A complete struct already stored on the series is kept. An incomplete
+			// one is repaired from this local year so the reset is not stored as UTC.
+			record.updateTimezoneInformation(startDate, {dateOnly: false});
 			var startOcc = (startDate.getHours() * 60) + startDate.getMinutes();
 			var endOcc = startOcc + daterange.getDuration(Date.MINUTE);
 			record.beginEdit();

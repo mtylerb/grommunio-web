@@ -2531,8 +2531,9 @@ class Operations {
 							// PidLidTimeZoneStruct, consumed by Recurrence::setRecurrence to turn
 							// occurrence wall times into UTC. The TZDEF written from timezone_iana
 							// above does not replace this bias. The struct holds one fixed offset
-							// or one yearly daylight period; these fields are stored as the client
-							// sent them and are not inferred when the struct is empty.
+							// or one yearly daylight period for the whole series; these fields are
+							// stored as the client sent them. A later zone change is not applied,
+							// and an empty struct is not repaired here.
 							if (!$removed && isset($action['props']['timezone'])) {
 								$tzprops = ['timezone', 'timezonedst', 'dststartmonth', 'dststartweek', 'dststartday', 'dststarthour', 'dstendmonth', 'dstendweek', 'dstendday', 'dstendhour'];
 

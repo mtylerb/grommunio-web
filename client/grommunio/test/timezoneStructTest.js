@@ -327,19 +327,114 @@ test('introducing daylight time stores the following year\'s recurring rule', fu
 	assert.notEqual(introduction.timezonedst, 0);
 });
 
-test('UTC-midnight recurrence start uses the UTC calendar year', function() {
+test('date-only recurrence start uses the UTC calendar year', function() {
 	useZone(abolishOntoDaylight);
 
 	const recurrenceStart = new Date(Date.UTC(2026, 0, 1));
-	const struct = DateApi.getTimezoneStruct(recurrenceStart);
+	const dateOnly = {dateOnly: true};
+	const struct = DateApi.getTimezoneStruct(recurrenceStart, dateOnly);
 	const sameYear = DateApi.getTimezoneStruct(localNoon(2026, 6, 1));
-	const previousYear = DateApi.getTimezoneStruct(new Date(Date.UTC(2025, 0, 1)));
+	const previousYear = DateApi.getTimezoneStruct(new Date(Date.UTC(2025, 0, 1)), dateOnly);
 
 	assert.equal(recurrenceStart.getUTCHours(), 0);
+	assert.equal(DateApi.timezoneRuleYear(recurrenceStart, true), 2026);
 	assertFixed(struct, 360);
 	assert.deepEqual(struct, sameYear);
 	assertDaylight(previousYear, expectedNorthern(2025, 420, 360));
 	assert.notDeepEqual(struct, previousYear);
+});
+
+test('a timed instant at UTC midnight uses the local year', function() {
+	useZone(abolishOntoDaylight);
+
+	const atUtcMidnight = new Date(Date.UTC(2026, 0, 1));
+	const localYear = atUtcMidnight.getFullYear();
+	const timed = DateApi.getTimezoneStruct(atUtcMidnight);
+	const timedExplicit = DateApi.getTimezoneStruct(atUtcMidnight, {dateOnly: false});
+	const dateOnly = DateApi.getTimezoneStruct(atUtcMidnight, {dateOnly: true});
+	const localRule = DateApi.getTimezoneStruct(localNoon(localYear, 6, 1));
+
+	assert.equal(atUtcMidnight.getUTCHours(), 0);
+	assert.equal(DateApi.timezoneRuleYear(atUtcMidnight, false), localYear);
+	assert.equal(DateApi.timezoneRuleYear(atUtcMidnight), localYear);
+	assert.deepEqual(timed, timedExplicit);
+	assert.deepEqual(timed, localRule);
+	assertFixed(dateOnly, 360);
+	if (localYear !== 2026) {
+		assert.notDeepEqual(timed, dateOnly);
+		assertDaylight(timed, expectedNorthern(localYear, 420, 360));
+	}
+});
+
+test('local and UTC year boundaries stay on the calendar the caller named', function() {
+	useZone(abolishOntoDaylight);
+
+	// Local 1 January 2026 00:30. East of UTC this instant is still 31 December 2025.
+	const localNewYear = new Date(2026, 0, 1, 0, 30, 0, 0);
+	// Local 31 December 2025 23:30. West of UTC this instant is already 1 January 2026.
+	const localNewYearsEve = new Date(2025, 11, 31, 23, 30, 0, 0);
+
+	assert.equal(DateApi.timezoneRuleYear(localNewYear, false), 2026);
+	assert.equal(DateApi.timezoneRuleYear(localNewYear, true), localNewYear.getUTCFullYear());
+	assert.equal(DateApi.timezoneRuleYear(localNewYearsEve, false), 2025);
+	assert.equal(DateApi.timezoneRuleYear(localNewYearsEve, true), localNewYearsEve.getUTCFullYear());
+
+	assert.deepEqual(
+		DateApi.getTimezoneStruct(localNewYear, {dateOnly: false}),
+		DateApi.getTimezoneStruct(localNoon(2026, 6, 1))
+	);
+	assert.deepEqual(
+		DateApi.getTimezoneStruct(localNewYearsEve, {dateOnly: false}),
+		DateApi.getTimezoneStruct(localNoon(2025, 6, 1))
+	);
+	assert.deepEqual(
+		DateApi.getTimezoneStruct(localNewYear, {dateOnly: true}),
+		DateApi.getTimezoneStruct(localNoon(localNewYear.getUTCFullYear(), 6, 1))
+	);
+	assert.deepEqual(
+		DateApi.getTimezoneStruct(localNewYearsEve, {dateOnly: true}),
+		DateApi.getTimezoneStruct(localNoon(localNewYearsEve.getUTCFullYear(), 6, 1))
+	);
+});
+
+test('a complete series rule is kept and an incomplete one is repaired', function() {
+	useZone(abolishOntoDaylight);
+
+	const stored = {
+		timezone: 420,
+		timezonedst: -60,
+		dststartday: 0,
+		dststartweek: 2,
+		dststartmonth: 3,
+		dststarthour: 2,
+		dstendday: 0,
+		dstendweek: 1,
+		dstendmonth: 11,
+		dstendhour: 3,
+	};
+	const historicalStart = new Date(Date.UTC(2018, 0, 1));
+	const abolitionStart = new Date(Date.UTC(2026, 0, 1));
+
+	assert.equal(DateApi.isCompleteTimezoneStruct(stored), true);
+	assert.deepEqual(DateApi.timezoneStructForSeries(stored, historicalStart, {dateOnly: true}), stored);
+	assert.equal(DateApi.isCompleteTimezoneStruct({}), false);
+	assert.equal(DateApi.isCompleteTimezoneStruct(null), false);
+	// Repair follows the year the caller named. A 2018 date-only start still
+	// has ordinary daylight time; it must not be rewritten as the 2026 fixed offset.
+	assertDaylight(
+		DateApi.timezoneStructForSeries({}, historicalStart, {dateOnly: true}),
+		expectedNorthern(2018, 420, 360)
+	);
+	assertFixed(DateApi.timezoneStructForSeries({}, abolitionStart, {dateOnly: true}), 360);
+	assertFixed(DateApi.timezoneStructForSeries({timezone: 360}, localNoon(2026, 6, 1), {dateOnly: false}), 360);
+	assert.deepEqual(
+		DateApi.timezoneStructForSeries({}, abolitionStart, {dateOnly: false}),
+		DateApi.getTimezoneStruct(abolitionStart, {dateOnly: false})
+	);
+
+	const fixed = DateApi.getTimezoneStruct(localNoon(2027, 6, 1));
+	assert.equal(DateApi.isCompleteTimezoneStruct(fixed), true);
+	assert.deepEqual(DateApi.timezoneStructForSeries(fixed, localNoon(2025, 6, 1)), fixed);
 });
 
 test('an omitted reference date uses the current year and still returns a struct', function() {
@@ -367,6 +462,60 @@ test('consecutive single-transition years fall back to the reference offset', fu
 	assertFixed(DateApi.getTimezoneStruct(localNoon(2026, 0, 15)), 0);
 });
 
+test('IANA zones from the host timezone database', function() {
+	const database = ianaDatabase();
+
+	assert.equal(database.supported('America/New_York'), true, 'ICU timezone data is required');
+	useIana('America/New_York');
+	assert.equal(new Date(2024, 0, 15, 12).getTimezoneOffset(), 300);
+	assert.equal(new Date(2024, 6, 1, 12).getTimezoneOffset(), 240);
+	assertDaylight(DateApi.getTimezoneStruct(localNoon(2024, 6, 1)), expectedNorthern(2024, 300, 240));
+
+	useIana('Australia/Sydney');
+	assert.equal(new Date(2024, 0, 15, 12).getTimezoneOffset(), -660);
+	assert.equal(new Date(2024, 6, 1, 12).getTimezoneOffset(), -600);
+	assertDaylight(DateApi.getTimezoneStruct(localNoon(2024, 6, 1)), expectedSouthern(2024, -600, -660));
+
+	useIana('Pacific/Honolulu');
+	assertFixed(DateApi.getTimezoneStruct(localNoon(2024, 6, 1)), 600);
+
+	useIana('Asia/Kolkata');
+	assert.equal(new Date(2024, 6, 1, 12).getTimezoneOffset(), -330);
+	assertFixed(DateApi.getTimezoneStruct(localNoon(2024, 6, 1)), -330);
+
+	useIana('Asia/Kathmandu');
+	assert.equal(new Date(2024, 6, 1, 12).getTimezoneOffset(), -345);
+	assertFixed(DateApi.getTimezoneStruct(localNoon(2024, 6, 1)), -345);
+
+	if (database.supported('Australia/Lord_Howe')) {
+		useIana('Australia/Lord_Howe');
+		assertDaylight(DateApi.getTimezoneStruct(localNoon(2024, 6, 1)), expectedSouthern(2024, -630, -660));
+		assert.equal(DateApi.getTimezoneStruct(localNoon(2024, 6, 1)).timezonedst, -30);
+	}
+
+	if (database.supported('America/Edmonton')) {
+		useIana('America/Edmonton');
+		assertDaylight(DateApi.getTimezoneStruct(localNoon(2024, 6, 1)), expectedNorthern(2024, 420, 360));
+		[2025, 2026, 2027].forEach(function(year) {
+			const struct = DateApi.getTimezoneStruct(localNoon(year, 6, 1));
+			assertComplete(struct);
+			assert.notDeepEqual(struct, {});
+		});
+		// A single transition in 2026, with 2027 fixed, is the abolition shape.
+		// Databases that still model two transitions keep an ordinary daylight rule.
+		const january2026 = new Date(2026, 0, 15, 12).getTimezoneOffset();
+		const july2026 = new Date(2026, 6, 1, 12).getTimezoneOffset();
+		const january2027 = new Date(2027, 0, 15, 12).getTimezoneOffset();
+		const july2027 = new Date(2027, 6, 1, 12).getTimezoneOffset();
+		if (january2026 !== july2026 && january2027 === july2027) {
+			assertFixed(DateApi.getTimezoneStruct(localNoon(2026, 6, 1)), january2027);
+			assertFixed(DateApi.getTimezoneStruct(localNoon(2026, 0, 15)), january2027);
+		} else if (january2026 !== july2026 && january2027 !== july2027) {
+			assert.notEqual(DateApi.getTimezoneStruct(localNoon(2026, 6, 1)).timezonedst, 0);
+		}
+	}
+});
+
 function firstSundayWithWeek(year, week) {
 	for (let month = 0; month < 12; month++) {
 		for (let day = 1; day <= 31; day++) {
@@ -391,4 +540,68 @@ function firstSundayWithWeekAfter(year, after, week) {
 	}
 
 	return null;
+}
+
+function ianaDatabase() {
+	return {
+		supported(timeZone) {
+			try {
+				new Intl.DateTimeFormat('en-US', {timeZone: timeZone});
+				return true;
+			} catch (error) {
+				return false;
+			}
+		},
+	};
+}
+
+// Scanner samples are host-local wall times. Interpret those fields in the
+// requested IANA zone instead of reading the host offset.
+function zoneWallOffset(timeZone, date) {
+	const want = {
+		year: date.getFullYear(),
+		month: date.getMonth(),
+		day: date.getDate(),
+		hour: date.getHours(),
+		minute: date.getMinutes(),
+		second: date.getSeconds(),
+	};
+	const target = Date.UTC(want.year, want.month, want.day, want.hour, want.minute, want.second);
+	const format = new Intl.DateTimeFormat('en-US', {
+		timeZone: timeZone,
+		hourCycle: 'h23',
+		year: 'numeric',
+		month: '2-digit',
+		day: '2-digit',
+		hour: '2-digit',
+		minute: '2-digit',
+		second: '2-digit',
+	});
+	let utc = target;
+
+	for (let attempt = 0; attempt < 4; attempt++) {
+		const parts = {};
+		format.formatToParts(new Date(utc)).forEach(function(part) {
+			if (part.type !== 'literal') {
+				parts[part.type] = part.value;
+			}
+		});
+		let hour = Number(parts.hour);
+		if (hour === 24) {
+			hour = 0;
+		}
+		const got = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day), hour, Number(parts.minute), Number(parts.second));
+		if (got === target) {
+			return -Math.round((target - utc) / 60000);
+		}
+		utc += target - got;
+	}
+
+	return -Math.round((target - utc) / 60000);
+}
+
+function useIana(timeZone) {
+	useZone(function(date) {
+		return zoneWallOffset(timeZone, date);
+	});
 }

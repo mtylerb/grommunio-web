@@ -700,23 +700,54 @@ Grommunio.calendar.AppointmentRecord = Ext.extend(Grommunio.core.data.MessageRec
 	},
 
 	/**
-	 * This will update all timezone properties inside this record, the properties
-	 * will be initialized according to the timezone information which is currently
-	 * valid for this browser (See {@link Date#getTimezoneStruct}).
-	 *
-	 * The recurrence start selects the year. A legacy structure cannot change
-	 * rules later in the series, so a start year that still has ordinary daylight
-	 * time keeps that rule. When no series start is stored yet, the appointment
-	 * start is used, then the current date.
-	 *
-	 * @param {Date} [referenceDate] Local date whose year supplies the rule.
-	 * Callers that already know the new series start pass it here, because
-	 * {@link #recurrence_start} may still hold the previous value.
+	 * Legacy timezone fields currently stored on this appointment.
+	 * @return {Object}
+	 * @private
 	 */
-	updateTimezoneInformation: function(referenceDate)
+	readTimezoneStruct: function()
 	{
-		var reference = referenceDate || this.get('recurrence_start') || this.get('startdate') || this.get('commonstart');
-		var tz = Date.getTimezoneStruct(reference);
+		return {
+			timezone: this.get('timezone'),
+			timezonedst: this.get('timezone_timezonedst'),
+			dstendmonth: this.get('timezone_dstendmonth'),
+			dstendweek: this.get('timezone_dstendweek'),
+			dstendday: this.get('timezone_dstendday'),
+			dstendhour: this.get('timezone_dstendhour'),
+			dststartmonth: this.get('timezone_dststartmonth'),
+			dststartweek: this.get('timezone_dststartweek'),
+			dststartday: this.get('timezone_dststartday'),
+			dststarthour: this.get('timezone_dststarthour')
+		};
+	},
+
+	/**
+	 * This will update all timezone properties inside this record.
+	 *
+	 * A complete struct already stored on the series is written back unchanged.
+	 * PidLidTimeZoneStruct cannot follow a later zone change, and rescanning the
+	 * series start would replace a saved rule with the browser's data for that
+	 * historical year. A missing or incomplete struct is rebuilt, which is how an
+	 * explicit recurrence edit repairs the empty single-transition result.
+	 * The rebuilt fields use {@link Date#getTimezoneStruct}.
+	 *
+	 * @param {Date} [referenceDate] Year selector used only when the stored struct
+	 * is incomplete. Callers that already know the new series start pass it here.
+	 * @param {Object} [options]
+	 * @param {Boolean} [options.dateOnly] True when referenceDate is a date-only
+	 * recurrence start stored with {@link Date#fromUTC}. A timed instant, including
+	 * one at 00:00 UTC, must leave this false.
+	 */
+	updateTimezoneInformation: function(referenceDate, options)
+	{
+		var hasReference = Ext.isDate(referenceDate);
+		var reference = hasReference ? referenceDate : (this.get('recurrence_start') || this.get('startdate') || this.get('commonstart'));
+		// dateOnly applies only to the timestamp the caller named. A fallback
+		// startdate is a timed instant and must not inherit that flag.
+		var tz = Date.timezoneStructForSeries(this.readTimezoneStruct(), reference, hasReference ? options : null);
+
+		if (!tz) {
+			return;
+		}
 
 		this.beginEdit();
 		this.set('timezone', tz.timezone);
