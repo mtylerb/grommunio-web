@@ -28,3 +28,10 @@ node_modules
 /.phpdoc/
 /phpdoc.xml
 build-tree/
+# Debian package build products
+/debian/grommunio-web/
+/debian/files
+/debian/*.substvars
+/debian/*.debhelper
+/debian/grommunio-web.sysusers
+/debian/debhelper-build-stamp

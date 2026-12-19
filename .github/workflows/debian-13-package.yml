@@ -1,5 +1,7 @@
 # Debian 13 review build for the recurrence timezone correction.
 # Recurrence expansion against a live gromox store is not run here.
+# The package job installs the official 5.3.15 package, upgrades to this
+# build, and rolls back, in a Debian 13 container.
 
 name: Debian 13 package
 
@@ -7,7 +9,7 @@ on:
   push:
     branches:
       - review/recurrence-timezone-transitions
-  workflow_dispatch:
+    workflow_dispatch:
 
 jobs:
   tests:
@@ -54,7 +56,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Build the package inside Debian 13
+      - name: Build and test the package inside Debian 13
         run: |
           set -eu
           src="$(pwd)"
@@ -69,12 +71,28 @@ jobs:
               export DEBIAN_FRONTEND=noninteractive
               apt-get update
               apt-get install -y --no-install-recommends \
-                debhelper nodejs npm php-cli gettext make ca-certificates git
+                build-essential \
+                debhelper \
+                nodejs \
+                npm \
+                python3 \
+                php-cli \
+                php-dev \
+                gettext \
+                make \
+                ca-certificates \
+                git \
+                curl \
+                systemd-sysusers \
+                init-system-helpers
+              git config --global --add safe.directory "$PWD"
               dpkg-buildpackage -us -uc -b
+              bash debian/review-install-test.sh "$PWD/validation-report.txt"
             '
           mkdir -p artifacts
           cp "$parent"/grommunio-web_* artifacts/
-          (cd artifacts && sha256sum grommunio-web_* | tee SHA256SUMS)
+          cp validation-report.txt artifacts/validation-report.txt
+          (cd artifacts && sha256sum grommunio-web_* validation-report.txt | tee SHA256SUMS)
 
       - uses: actions/upload-artifact@v4
         with:

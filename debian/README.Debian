@@ -1,16 +1,41 @@
 grommunio-web review package
 ============================
 
-Version 5.3.15.gd98f70102-1+826.2 is a review build on top of production
-baseline 5.3.15.gd98f70102-1+826.1. It contains the recurrence timezone
+Version 5.3.15.gd98f70102-1+826.1+draco1 is a review build on top of the
+official Debian 13 package 5.3.15.gd98f70102-1+826.1. The revision is
+distinct from an official +826.2 upload. It contains the recurrence timezone
 correction and does not contain the private Maps or Canadian PO Box changes.
 
-The package build compiles the production client (make deploy) and runs the
-JavaScript timezone regression plus PHP syntax checks. It does not save an
-appointment or expand a recurrence. That requires a running grommunio
-installation: gromox, mapi-header-php, and a message store. PidLidTimeZoneStruct
-is still one bias and at most one yearly daylight period; the server stores the
-client struct as sent and does not derive it from the IANA name.
+The installed layout follows that official package:
 
-This review package creates /var/lib/grommunio-web when installed and does not
-reload php-fpm or nginx.
+- compiled client, server and plugins under /usr/share/grommunio-web
+- /usr/share/grommunio-web/config.php and each plugin config.php are symlinks
+  to conffiles in /etc/grommunio-web
+- nginx snippets, the php-fpm pool, the session-cleanup units, the sysusers
+  entry and the keycloak adaptor script are installed on the same paths
+- /var/lib/grommunio-web is created mode 0770 and owned by groweb
+
+A locally modified file in /etc/grommunio-web is a dpkg conffile. Upgrade and
+rollback keep that file when it has local changes. The packaged copies of
+those conffiles are the same files as the official package, so an unmodified
+configuration is not rewritten either.
+
+The postinst reloads nginx when it is running and does not restart php-fpm.
+grommunio-common restarts php-fpm from the pool.d trigger, as in the official
+package. The reload is skipped when systemd has no nginx unit, so package
+configuration still completes on a machine that does not run the web stack.
+
+This source package is 3.0 (native) because it is built from this git tree.
+The official OBS upload is format 1.0 and compiles before producing the
+orig tarball. debian/rules compiles with npm ci and make deploy, then
+installs that tree. The official Build-Depends entry for a JDK is not used:
+the 5.3.15 debian/rules never invokes Java. mapi-header-php is required at
+>= 2.5, which is the requirement of this web version; the official binary
+still declares >= 2.1.26.
+
+The package build runs the JavaScript timezone regression. It does not save
+an appointment or expand a recurrence. That requires a running grommunio
+installation: gromox, mapi-header-php, and a message store.
+PidLidTimeZoneStruct is still one bias and at most one yearly daylight period.
+The server stores the client struct as sent and does not derive it from the
+IANA name.
