@@ -901,6 +901,8 @@ Ext.apply(Date, {
 	 * A legacy struct the recurrence engine can apply: one finite bias, and either
 	 * no daylight period or one period with distinct months. The empty object
 	 * produced for a single transition before this correction is not complete.
+	 * Null fields are absent. An all-zero struct is a genuine UTC fixed offset
+	 * and stays complete; callers must not substitute zeros for missing fields.
 	 * @param {Object} tz timezone, timezonedst and the eight daylight fields
 	 * @return {Boolean}
 	 * @static
