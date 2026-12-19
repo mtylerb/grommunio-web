@@ -18,7 +18,7 @@ override_dh_auto_build:
 	$(MAKE) deploy DESTDIR=$(TREE)
 
 override_dh_auto_test:
-	node --test client/grommunio/test/timezoneStructTest.js
+	node --test client/test/timezoneStructTest.js
 
 override_dh_auto_clean:
 	rm -rf $(TREE) debian/grommunio-web.sysusers

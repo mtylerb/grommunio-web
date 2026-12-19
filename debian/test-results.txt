@@ -1,5 +1,5 @@
 JavaScript timezone regression
-7 passed, 0 failed (npm run test:timezone).
+7 passed, 0 failed (npm run test:timezone from client/test).
 
 Fixed-offset and conventional northern and southern daylight-time years keep
 the previous structure. A year with one offset change returns the current

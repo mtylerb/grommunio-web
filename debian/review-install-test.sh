@@ -41,7 +41,7 @@ if [ "$actual" != "$OFFICIAL_SHA256" ]; then
 fi
 test "$(dpkg-deb -f "$OFFICIAL_DEB" Version)" = "5.3.15.gd98f70102-1+826.1"
 
-mapfile -t built < <(find "$PARENT" -maxdepth 1 -type f -name 'grommunio-web_*+draco1*_all.deb')
+mapfile -t built < <(find "$PARENT" -maxdepth 1 -type f -name 'grommunio-web_*+draco2*_all.deb')
 if [ "${#built[@]}" -ne 1 ]; then
 	fail "expected one deployment deb in $PARENT, found ${built[*]:-none}"
 fi
@@ -144,8 +144,8 @@ grep -q 'draco-local-config-marker' /etc/grommunio-web/config.php
 grep -q 'draco-local-maps-marker' /etc/grommunio-web/config-maps.php
 grep -q 'draco-local-files-marker' /etc/grommunio-web/config-files.php
 grep -q "define('PLUGIN_FILES_REDIS_DATABASE', 1);" /etc/grommunio-web/config-files.php
-grep -q '1+826.1+draco1' /usr/share/grommunio-web/version
-node --test client/grommunio/test/timezoneStructTest.js
+grep -q '1+826.1+draco2' /usr/share/grommunio-web/version
+node --test client/test/timezoneStructTest.js
 test "$(stat -c %a /var/lib/grommunio-web)" = "770"
 test "$(stat -c %U:%G /var/lib/grommunio-web)" = "groweb:groweb"
 test "$(readlink /usr/share/grommunio-web/server/includes/mapi)" = "../../../php-mapi/includes"
@@ -161,7 +161,7 @@ test "$(dpkg-query -W -f '${Version}' grommunio-web)" = "5.3.15.gd98f70102-1+826
 say "official install, deployment upgrade and official rollback completed"
 say "locally modified config.php, config-maps.php and config-files.php were kept"
 say "Files Redis database remained 1"
-say "deployment version: 5.3.15.gd98f70102-1+826.1+draco1"
+say "deployment version: 5.3.15.gd98f70102-1+826.1+draco2"
 say "rollback version: $(dpkg-query -W -f '${Version}' grommunio-web)"
 say "state directory mode 0770 owner groweb:groweb"
 say "timezone regression passed after the deployment upgrade"

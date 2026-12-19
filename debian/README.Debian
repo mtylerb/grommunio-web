@@ -1,11 +1,14 @@
 grommunio-web deployment package
 ================================
 
-Version 5.3.15.gd98f70102-1+826.1+draco1 is a deployment build on top of the
+Version 5.3.15.gd98f70102-1+826.1+draco2 is a deployment build on top of the
 official Debian 13 package 5.3.15.gd98f70102-1+826.1. The revision is
 distinct from an official +826.2 upload. It contains only the minimal
 recurrence timezone correction and does not contain Maps, Canadian PO Box,
-or later upstream changes.
+or later upstream changes. The Node.js timezone regression lives in
+client/test, outside the client/grommunio source discovery path, so it is
+not compiled into the shipped browser bundles. draco1 placed that test
+under client/grommunio/test and the production build included it.
 
 The installed layout follows that official package:
 
