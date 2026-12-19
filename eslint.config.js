@@ -321,4 +321,17 @@ module.exports = [
 			"prefer-const": "off"
 		},
 	},
+	{
+		files: ["client/grommunio/test/**/*.js"],
+		languageOptions: {
+			sourceType: "commonjs",
+			globals: {
+				...globals.node,
+			},
+		},
+		rules: {
+			// Node's test runner is strict; the client sources are not.
+			"strict": "off",
+		},
+	},
 ];

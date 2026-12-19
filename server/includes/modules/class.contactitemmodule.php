@@ -552,6 +552,8 @@ class ContactItemModule extends ItemModule {
 			'regen' => 0,
 			'month' => $month,
 			'monthday' => date('j', $startDate),
+			// Legacy recurrence zone. The client sends the current browser rule,
+			// not the birth year. saveAppointment forwards it unchanged.
 			'timezone' => $actionProps['timezone'],
 			'timezonedst' => $actionProps['timezonedst'],
 			'dststartmonth' => $actionProps['dststartmonth'],

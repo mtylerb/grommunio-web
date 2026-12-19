@@ -703,10 +703,20 @@ Grommunio.calendar.AppointmentRecord = Ext.extend(Grommunio.core.data.MessageRec
 	 * This will update all timezone properties inside this record, the properties
 	 * will be initialized according to the timezone information which is currently
 	 * valid for this browser (See {@link Date#getTimezoneStruct}).
+	 *
+	 * The recurrence start selects the year. A legacy structure cannot change
+	 * rules later in the series, so a start year that still has ordinary daylight
+	 * time keeps that rule. When no series start is stored yet, the appointment
+	 * start is used, then the current date.
+	 *
+	 * @param {Date} [referenceDate] Local date whose year supplies the rule.
+	 * Callers that already know the new series start pass it here, because
+	 * {@link #recurrence_start} may still hold the previous value.
 	 */
-	updateTimezoneInformation: function()
+	updateTimezoneInformation: function(referenceDate)
 	{
-		var tz = Date.getTimezoneStruct();
+		var reference = referenceDate || this.get('recurrence_start') || this.get('startdate') || this.get('commonstart');
+		var tz = Date.getTimezoneStruct(reference);
 
 		this.beginEdit();
 		this.set('timezone', tz.timezone);

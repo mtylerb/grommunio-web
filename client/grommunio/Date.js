@@ -727,23 +727,81 @@ Ext.apply(Date, {
 	 *
 	 * Note that this doesn't work for many strange DST changes, see
 	 * http://webexhibits.org/daylightsaving/g.html
+	 *
+	 * A legacy MAPI timezone structure has one standard bias and at most one daylight
+	 * period, repeated every year. A civil year with exactly one offset change (a zone
+	 * introducing or abolishing seasonal time) cannot be stored as that period. The
+	 * following year is inspected instead. Two transitions there mean the zone adopted
+	 * a recurring daylight rule, and that rule is stored. No transitions there mean the
+	 * zone settled on a fixed offset, and that offset is stored with the daylight fields
+	 * cleared. Occurrences on the other side of the one-time change can still be off by
+	 * the daylight delta. A year that already has zero or two transitions keeps that
+	 * rule, including when a later year abolishes daylight time.
+	 *
+	 * @param {Date} [referenceDate] Recurrence start, or any date in the year whose rule
+	 * should be stored. Omitted means the current date. A value at UTC midnight is a
+	 * date-only recurrence start (stored via {@link Date#fromUTC}) and its UTC calendar
+	 * year is used; otherwise the local year is used. Contact birthdays must not pass
+	 * the historical birthday: the yearly appointment follows the rules in effect now.
+	 * @return {Object} timezone, timezonedst and the eight daylight fields. The scan
+	 * stops after two transitions, so a year with more changes is still described by
+	 * the first two. An empty object is returned only when a scan result is neither
+	 * zero nor two transitions.
 	 * @static
 	 */
-	getTimezoneStruct: function()
+	getTimezoneStruct: function(referenceDate)
+	{
+		var year = Date.timezoneRuleYear(referenceDate);
+		var scanned = Date.scanTimezoneTransitions(year);
+
+		// One change in the reference year is not a recurring daylight period.
+		if (scanned.switchCount === 1) {
+			scanned = Date.resolveSingleTimezoneTransition(year, referenceDate);
+		}
+
+		return Date.timezoneStructFromScan(scanned);
+	},
+
+	/**
+	 * Year whose Sunday samples select the legacy timezone rule.
+	 * @param {Date} referenceDate
+	 * @return {Number}
+	 * @private
+	 * @static
+	 */
+	timezoneRuleYear: function(referenceDate)
+	{
+		if (!Ext.isDate(referenceDate) || isNaN(referenceDate.getTime())) {
+			return (new Date()).getFullYear();
+		}
+
+		// fromUTC() of local midnight is UTC midnight. The calendar date is in
+		// the UTC fields; west of Greenwich the local fields can fall in the
+		// previous year (1 January local becomes 31 December).
+		if (referenceDate.getUTCHours() === 0 && referenceDate.getUTCMinutes() === 0 &&
+				referenceDate.getUTCSeconds() === 0 && referenceDate.getUTCMilliseconds() === 0) {
+			return referenceDate.getUTCFullYear();
+		}
+
+		return referenceDate.getFullYear();
+	},
+
+	/**
+	 * Sunday 05:00 samples across one civil year. Matches the historical walk,
+	 * including the sample that lands in early January of the next year when a
+	 * second transition did not end the walk.
+	 * @param {Number} year
+	 * @return {Object} switchCount, tzswitch and the offset of the last sample
+	 * @private
+	 * @static
+	 */
+	scanTimezoneTransitions: function(year)
 	{
 		var tzswitch = [],
 			switchCount = 0,
-			testDate = new Date(),
-			tzStruct = {};
+			testDate = new Date(year, 0, 1, 5, 0, 0, 0);
 
-		// Clear the time
-		testDate.setMonth(0);
-		testDate.setDate(1);
-		testDate.setMinutes(0);
-		testDate.setSeconds(0);
-		testDate.setMilliseconds(0);
-
-		// Move to the next sunday
+		// Move to the next sunday. 1 January at 05:00 is itself when it is a Sunday.
 		testDate = testDate.getNextWeekDay(0);
 
 		// Use 5:00 am because any change should have happened by then
@@ -751,8 +809,8 @@ Ext.apply(Date, {
 
 		var lastoffset = testDate.getTimezoneOffset();
 
-		for(var weekNr = 0; weekNr < 52; weekNr++) {
-			if(testDate.getTimezoneOffset() != lastoffset) {
+		for (var weekNr = 0; weekNr < 52; weekNr++) {
+			if (testDate.getTimezoneOffset() != lastoffset) {
 				// Found a switch
 				tzswitch[switchCount] = {
 					switchweek : testDate.getWeekOfMonth(),
@@ -763,7 +821,7 @@ Ext.apply(Date, {
 				switchCount++;
 
 				// We assume DST is only set or removed once per year
-				if(switchCount == 2) {
+				if (switchCount == 2) {
 					break;
 				}
 
@@ -774,10 +832,69 @@ Ext.apply(Date, {
 			testDate = testDate.add(Date.DAY, 7);
 		}
 
-		if(switchCount === 0) {
+		return {
+			switchCount : switchCount,
+			tzswitch : tzswitch,
+			offset : testDate.getTimezoneOffset()
+		};
+	},
+
+	/**
+	 * Replace one unrepresentable transition with a rule the legacy structure
+	 * can store. The following year decides. A recurring daylight rule wins
+	 * when that year still changes offset twice. A fixed offset wins when that
+	 * year no longer changes. Any other neighbour is not a stable rule, so the
+	 * offset in effect on the reference date is stored with no daylight period.
+	 * @param {Number} year Reference year that contained exactly one transition
+	 * @param {Date} referenceDate
+	 * @return {Object} scan result with switchCount 0 or 2
+	 * @private
+	 * @static
+	 */
+	resolveSingleTimezoneTransition: function(year, referenceDate)
+	{
+		var next = Date.scanTimezoneTransitions(year + 1);
+
+		if (next.switchCount === 2) {
+			return next;
+		}
+
+		if (next.switchCount === 0) {
+			return {
+				switchCount : 0,
+				tzswitch : [],
+				offset : next.offset
+			};
+		}
+
+		var sample = Ext.isDate(referenceDate) && !isNaN(referenceDate.getTime()) ? referenceDate : new Date();
+
+		return {
+			switchCount : 0,
+			tzswitch : [],
+			offset : sample.getTimezoneOffset()
+		};
+	},
+
+	/**
+	 * Build the client timezone properties from a finished transition scan.
+	 * Two transitions keep the historical northern/southern split: the standard
+	 * bias is the algebraically larger offset, and daylight time is the period
+	 * during which the offset is smaller.
+	 * @param {Object} scanned
+	 * @return {Object}
+	 * @private
+	 * @static
+	 */
+	timezoneStructFromScan: function(scanned)
+	{
+		var tzswitch = scanned.tzswitch,
+			tzStruct = {};
+
+		if (scanned.switchCount === 0) {
 			// No DST in this timezone
 			tzStruct = {
-				timezone : testDate.getTimezoneOffset(),
+				timezone : scanned.offset,
 				timezonedst : 0,
 				dststartday : 0,
 				dststartweek : 0,
@@ -790,12 +907,8 @@ Ext.apply(Date, {
 			};
 
 			return tzStruct;
-		} else if(switchCount == 1) {
-			// This should be impossible unless DST started somewhere in the year 2000
-			// and ended more than a year later. This is an error.
-			return tzStruct;
-		} else if(switchCount == 2) {
-			if(tzswitch[0].offset < tzswitch[1].offset) {
+		} else if (scanned.switchCount == 2) {
+			if (tzswitch[0].offset < tzswitch[1].offset) {
 				// Northern hemisphere, eg DST is during Mar-Oct
 				tzStruct = {
 					timezone : tzswitch[1].offset,
@@ -829,9 +942,10 @@ Ext.apply(Date, {
 
 				return tzStruct;
 			}
-		} else {
-			// Multi-DST timezone ? This is also an error.
-			return tzStruct;
 		}
+
+		// The Sunday walk stops at two transitions, so this is only reached when
+		// a caller passes a scan that is neither fixed nor a single daylight period.
+		return tzStruct;
 	}
 });

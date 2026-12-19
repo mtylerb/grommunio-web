@@ -2528,6 +2528,11 @@ class Operations {
 								$recur->deleteRecurrence();
 							}
 
+							// PidLidTimeZoneStruct, consumed by Recurrence::setRecurrence to turn
+							// occurrence wall times into UTC. The TZDEF written from timezone_iana
+							// above does not replace this bias. The struct holds one fixed offset
+							// or one yearly daylight period; these fields are stored as the client
+							// sent them and are not inferred when the struct is empty.
 							if (!$removed && isset($action['props']['timezone'])) {
 								$tzprops = ['timezone', 'timezonedst', 'dststartmonth', 'dststartweek', 'dststartday', 'dststarthour', 'dstendmonth', 'dstendweek', 'dstendday', 'dstendhour'];
 
@@ -2611,6 +2616,10 @@ class Operations {
 
 				$message = $this->saveMessage($store, $entryid, $parententryid, Conversion::mapXML2MAPI($properties, $action['props']), $messageProps, $recips ?: [], $action['attachments'] ?? [], [], $sourceRecord, $copyAttachments, $hasRecipient, false, false, false, $send);
 
+				// Same PidLidTimeZoneStruct as the series-update path above. A missing
+				// timezone leaves $tz null; Recurrence::setRecurrence then has no bias
+				// and occurrence wall times are stored as UTC. timezone_iana's TZDEF
+				// does not fill that bias in.
 				if (isset($action['props']['timezone'])) {
 					$tzprops = ['timezone', 'timezonedst', 'dststartmonth', 'dststartweek', 'dststartday', 'dststarthour', 'dstendmonth', 'dstendweek', 'dstendday', 'dstendhour'];
 

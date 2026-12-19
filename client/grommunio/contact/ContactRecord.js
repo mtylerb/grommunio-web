@@ -263,9 +263,12 @@ Grommunio.contact.ContactRecord = Ext.extend(Grommunio.core.data.IPMRecord, {
 	},
 
 	/**
-	 * This will update all timezone properties inside this record, the properties
-	 * will be initialized according to the timezone information which is currently
-	 * valid for this browser (See {@link Date#getTimezoneStruct}).
+	 * Update the legacy timezone properties used for the yearly birthday and
+	 * anniversary appointments. The rule is the browser zone for the current
+	 * year (See {@link Date#getTimezoneStruct}). The historical birthday is not
+	 * the recurrence-start year: a birth date decades ago would select obsolete
+	 * daylight rules, and a legacy MAPI timezone structure cannot change from
+	 * year to year.
 	 */
 	updateTimezoneInformation: function()
 	{
