@@ -1,0 +1,5 @@
+/build/
+/artifacts/
+*.deb
+validation-report.txt
+SHA256SUMS

@@ -1,0 +1,34 @@
+# Downstream binary repack of the official Debian 13 grommunio-web package.
+# This workflow does not build from commit 5ccb19daf or from public master.
+
+name: Debian 13 binary repack
+
+on:
+  push:
+    branches:
+      - deployment/binary-5.3.112-draco1
+  workflow_dispatch:
+
+jobs:
+  package:
+    name: Repack official Debian 13 package
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify, patch, rebuild and test inside Debian 13
+        run: |
+          set -eu
+          src="$(pwd)"
+          docker run --rm \
+            -v "$src":/work \
+            -w /work \
+            debian:trixie \
+            bash /work/packaging/ci-build.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: debian-13-binary-repack
+          path: |
+            artifacts/
+            validation-report.txt

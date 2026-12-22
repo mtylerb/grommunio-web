@@ -1,0 +1,23 @@
+# Shared provenance for the downstream binary repack.
+# This is not a source build from commit 5ccb19daf.
+
+OFFICIAL_VERSION="5.3.112.g5ccb19daf-1+838.1"
+TARGET_VERSION="5.3.112.g5ccb19daf-1+838.1+draco1"
+OFFICIAL_DEB_NAME="grommunio-web_5.3.112.g5ccb19daf-1+838.1_all.deb"
+TARGET_DEB_NAME="grommunio-web_5.3.112.g5ccb19daf-1+838.1+draco1_all.deb"
+OFFICIAL_SHA256="778c4ed4453748b86a29a10271efe021e7a4963c1d64f63d02d8ca3168e7ef29"
+OFFICIAL_SIZE="29461696"
+OFFICIAL_SHA1="8381b49def3e292734b7bc4b4051e0c15a641958"
+OFFICIAL_MD5="c78d0e0d9f815b8400bd0431eda5650b"
+OFFICIAL_SHA512="4f85c891d22b051e50b6ea46ff965500375a18e1489b56f880c8e4f02983c89de7b121fd194fae6e2cf890ca31dfa11b3bdbc1fdd61d03e5b9da23b581a0f9c4"
+REPO_BASE="https://download.grommunio.com/community/Debian_13"
+OFFICIAL_DEB_URL="${REPO_BASE}/pool/main/g/grommunio-web/${OFFICIAL_DEB_NAME}"
+INRELEASE_URL="${REPO_BASE}/dists/Debian_13/InRelease"
+RELEASE_URL="${REPO_BASE}/dists/Debian_13/Release"
+RELEASE_GPG_URL="${REPO_BASE}/dists/Debian_13/Release.gpg"
+PACKAGES_GZ_URL="${REPO_BASE}/dists/Debian_13/main/binary-amd64/Packages.gz"
+GPG_KEY_URL="https://download.grommunio.com/RPM-GPG-KEY-grommunio"
+GPG_FINGERPRINT="87B1B28E1E1F6721798CD1CDF448DE9B1BE231D9"
+PACKAGES_SHA256="e3b20a56ba580e30d36d01943f89b70acbdb7b2e60801371cf60b073102661fb"
+PACKAGES_GZ_SHA256="ccbbe8da20314d8eedcf0488c81c356c393ee6935f2d17c00ed0d30ecf7b76f6"
+SOURCE_DATE_EPOCH="1797910381"
