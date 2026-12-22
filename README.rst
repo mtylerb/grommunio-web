@@ -147,5 +147,10 @@ Confirm the installed version file contains
 ``5.3.112.g5ccb19daf-1+838.1`` package. Locally modified files in
 ``/etc/grommunio-web`` remain dpkg conffiles.
 
+The published prerelease is
+https://github.com/mtylerb/grommunio-web/releases/tag/draco-web-5.3.112-1.
+The CI run is
+https://github.com/mtylerb/grommunio-web/actions/runs/51105573805.
+
 See ``HANDOVER.md`` for the retained artifacts, validation record and
 cleanup notes.

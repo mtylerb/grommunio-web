@@ -96,7 +96,9 @@ Rollback is a reinstall of the official
 Retain:
 
 - this branch
-- the GitHub release assets, once published
+- GitHub release `draco-web-5.3.112-1`:
+  https://github.com/mtylerb/grommunio-web/releases/tag/draco-web-5.3.112-1
+- CI run https://github.com/mtylerb/grommunio-web/actions/runs/51105573805
 - the previous 5.3.15 releases `draco-web-5.3.15-1` and `draco-web-5.3.15-2`
 
 Disposable after a successful rebuild:
