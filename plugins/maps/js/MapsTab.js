@@ -146,17 +146,19 @@ Grommunio.plugins.maps.MapsTab=Ext.extend(Ext.Panel, {
 	},
 
 	/**
-	 * Follow Admin Web's Canadian PO Box rule on the street field only.
+	 * Follow Admin Web's Canadian mailing-line rules on the street field only.
 	 * Keep Webmail's formatted query unless a complete mailing line matches.
 	 */
 	mapQuery: function(address, street, locality, country)
 	{
 		const poBoxLine = /^\s*(?:P\.?\s*O\.?\s+Box|Post\s+Office\s+Box|Box|Case\s+postale|C\.?\s*P\.?)\s+#?\s*\d+[A-Z]?(?:\s+(?:Station|Stn\.?|Succursale|Succ\.?)\s+[\p{L}\p{N}][\p{L}\p{N} .'-]*)?\s*$/iu;
+		const ruralMailLine = /^\s*(?:(?:R\.?\s*R\.?|Rural\s+Route)\s*#?\s*\d+[A-Z]?(?:[\s,]+(?:Site|Box|Comp(?:artment)?\.?)\s*#?\s*\d+[A-Z]?)*|Site\s*#?\s*\d+[A-Z]?(?:[\s,]+(?:Box|Comp(?:artment)?\.?)\s*#?\s*\d+[A-Z]?)*|Comp(?:artment)?\.?\s*#?\s*\d+[A-Z]?)\s*$/iu;
+		const isMailingLine = (line) => poBoxLine.test(line) || ruralMailLine.test(line);
 		const lines = typeof street === 'string' ? street.split(/\r?\n/) : [];
-		if (!/^(?:Canada|CA|CAN)$/i.test(String(country || '').trim()) || !lines.some((line) => poBoxLine.test(line))) {
+		if (!/^(?:Canada|CA|CAN)$/i.test(String(country || '').trim()) || !lines.some((line) => isMailingLine(line))) {
 			return address;
 		}
-		const physicalStreet = lines.filter((line) => !poBoxLine.test(line)).map((line) => line.trim()).filter(Boolean).join(', ');
+		const physicalStreet = lines.filter((line) => !isMailingLine(line)).map((line) => line.trim()).filter(Boolean).join(', ');
 		return physicalStreet ? [physicalStreet, locality, 'Canada'].filter(Boolean).join(' ') : '';
 	},
 
