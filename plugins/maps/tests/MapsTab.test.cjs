@@ -18,7 +18,7 @@ test('Canadian PO Box lines leave only the physical street for geocoding', () =>
 	for (const [street, physical] of [
 		['PO Box 12\n52101 Range Road 220', '52101 Range Road 220'],
 		['  Suite 4 \r\n P.O. Box # 42A \r\n\r\n 123 Township Road 512 ', 'Suite 4, 123 Township Road 512'],
-		['Post Office Box 8\nRR 2 Site 4 Box 5\nP O Box 9', 'RR 2 Site 4 Box 5'],
+		['Post Office Box 8\nRR 2 Site 4 Box 5\nP O Box 9', ''],
 		['p.o. box 1b\nApt 2, 10 Main St', 'Apt 2, 10 Main St'],
 		['PO Box 123', ''],
 		['  Post  Office Box #7 \r\n\nP. O. Box 8A', '']
@@ -60,7 +60,7 @@ test('contact and directory box-only streets never reach the provider, even with
 	update(fields);
 	await Promise.resolve();
 	tab.itemId = 'abuser';
-	update({ street_address: 'Post Office Box 4', country: 'Canada', locality: 'Olds' });
+	update({ street_address: 'RR2 Site 4 Box 5', country: 'Canada', locality: 'Olds' });
 	assert.deepEqual(queries, [fields.business_address, '10 Main St Olds AB Canada']);
 });
 
@@ -121,7 +121,8 @@ test('expanded Canadian mailing formats match Admin Web', {
         assert.ok(start >= 0 && end > start);
 
         const adminLogic = adminSource.slice(start, end)
-                .replace('streetLines: string[]', 'streetLines');
+                .replace('streetLines: string[]', 'streetLines')
+                .replace('(line: string)', '(line)');
 
         const adminQuery = vm.runInNewContext(
                 '(function(streetaddress, locality, stateorprovince, postalcode, country) {' +
@@ -147,7 +148,16 @@ test('expanded Canadian mailing formats match Admin Web', {
                 'C.P. 123',
                 'CP 123 Succursale A',
                 'CP 123 Succursale Québec',
-                'PO Box 123 STN A'
+                'PO Box 123 STN A',
+                'RR2 Site 4 Box 5',
+                'RR 2',
+                'Rural Route 2',
+                'Site 4 Comp 12',
+                'RR 2 Site 4 Box 5',
+                'Site 4 Box 5',
+                'Comp 12',
+                'Compartment 12',
+                'R.R. #2, Site 4, Box 5'
         ];
 
         const countries = [
@@ -192,9 +202,9 @@ test('expanded Canadian mailing formats match Admin Web', {
         for (const street of [
                 '123 Box Road',
                 'Box Canyon Road',
-                'RR 2',
-                'Site 4 Comp 12',
-                'RR 2 Site 4 Box 5',
+                'NW25-38-21W5',
+                'RR 2 Road',
+                'Site 4 Main Street',
                 '12345 Township Road 492',
                 '12345 Range Road 164',
                 'PO Box 8, 10 Main St'
@@ -266,5 +276,24 @@ test('failed and invalid geocoding results do not create markers', async () => {
         ]) {
                 tab.provider.search = async () => results;
                 await tab.showOnMap('10 Main Street', 'Home');
+        }
+});
+
+test('Canadian rural mailing lines are removed without changing physical addresses', () => {
+        const locality = 'Holden AB T0B 2C0';
+        for (const mailing of ['RR2 Site 4 Box 5', 'RR 2', 'Rural Route 2', 'Site 4 Comp 12',
+                'Site 4 Box 5', 'Comp 12', 'Compartment 12', 'R.R. #2, Site 4, Box 5']) {
+                for (const physical of ['5239 51 Ave', '52101 Range Road 220',
+                        '12345 Township Road 492', 'NW25-38-21W5']) {
+                        const street = physical + '\r\n' + mailing;
+                        assert.equal(maps.mapQuery(street, street, locality, 'Canada'),
+                                physical + ' ' + locality + ' Canada');
+                }
+                assert.equal(maps.mapQuery(mailing, mailing, locality, 'CA'), '');
+                assert.equal(maps.mapQuery(mailing, mailing, locality, 'Australia'), mailing);
+        }
+        for (const street of ['NW25-38-21W5', 'RR 2 Road', 'Site 4 Main Street',
+                '123 Box Road', '52101 Range Road 220', '12345 Township Road 492']) {
+                assert.equal(maps.mapQuery(street, street, locality, 'Canada'), street);
         }
 });
