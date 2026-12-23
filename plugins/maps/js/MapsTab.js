@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+/* global L, GeoSearch */
 Ext.namespace('Grommunio.plugins.maps');
 
 /**
@@ -49,7 +50,7 @@ Grommunio.plugins.maps.MapsTab=Ext.extend(Ext.Panel, {
 			listeners: {
 				resize: this.resizeMap,
 				scope: this
-			},
+			}
 		});
 
 		Grommunio.plugins.maps.MapsTab.superclass.constructor.call(this, config);
@@ -66,7 +67,8 @@ Grommunio.plugins.maps.MapsTab=Ext.extend(Ext.Panel, {
 	{
 		Grommunio.plugins.maps.MapsTab.superclass.onRender.apply(this, arguments);
 		this.map = this.createGmap();
-		this.provider = new GeoSearch.OpenStreetMapProvider()
+		this.markers = L.featureGroup().addTo(this.map);
+		this.provider = new GeoSearch.OpenStreetMapProvider();
 	},
 
 	/**
@@ -77,7 +79,8 @@ Grommunio.plugins.maps.MapsTab=Ext.extend(Ext.Panel, {
 	createGmap: function(coords)
 	{
 		const map = L.map('map' + this.mapID).setView([48.23185800542299, 16.412903051527447], 13);
-		L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+		L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+			referrerPolicy: 'strict-origin-when-cross-origin',
 			attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
 		}).addTo(map);
 		return map;
@@ -102,43 +105,40 @@ Grommunio.plugins.maps.MapsTab=Ext.extend(Ext.Panel, {
 	 */
 	update:function(record, contentReset)
 	{
-		// If the record is not opened, we don't care
+		if (!this.map) {
+			return;
+		}
 		if (!record || !record.isOpened()) {
+			this.clearMarkers();
 			return;
 		}
 		switch (this.itemId)
 		{
-			case 'contact':
-				if (contentReset || record.isModifiedSinceLastUpdate('home_address') || record.isModifiedSinceLastUpdate('business_address') || record.isModifiedSinceLastUpdate('other_address')) {
-					var homeAddress = record.get('home_address');
-					if (!Ext.isEmpty(homeAddress.trim()))
-					{
-						this.showOnMap(homeAddress, _('Home Address'));
-					}
-
-					var businessAddress = record.get('business_address');
-					if (!Ext.isEmpty(businessAddress.trim()))
-					{
-						this.showOnMap(businessAddress, _('Business Address'));
-					}
-
-					var otherAddress = record.get('other_address');
-					if (!Ext.isEmpty(otherAddress.trim()))
-					{
-						this.showOnMap(otherAddress, _('Other Address'));
-					}
+			case 'contact': {
+				const fields = ['home_address', 'business_address', 'other_address'];
+				if (contentReset || fields.some((field) => record.isModifiedSinceLastUpdate(field) ||
+					record.isModifiedSinceLastUpdate(field + '_street') || record.isModifiedSinceLastUpdate(field + '_country'))) {
+					this.clearMarkers();
+					const titles = [_('Home Address'), _('Business Address'), _('Other Address')];
+					fields.forEach((field, index) => {
+						const address = record.get(field);
+						if (address && address.trim()) {
+							const locality = ['_city', '_state', '_postal_code'].map((suffix) => record.get(field + suffix)).filter(Boolean).join(' ');
+							this.showOnMap(this.mapQuery(address, record.get(field + '_street'), locality, record.get(field + '_country')), titles[index]);
+						}
+					});
 				}
 				break;
+			}
 			case 'abuser':
 				if (contentReset) {
-					var abContactAddress = record.get('street_address') + ' ' +
-						record.get('state_or_province') + ' ' +
-						record.get('locality')+' '+
-						record.get('postal_code')+' '+
-						record.get('country');
-					if (!Ext.isEmpty(abContactAddress.trim()))
-					{
-						this.showOnMap(abContactAddress, _('Address'));
+					this.clearMarkers();
+					const street = record.get('street_address');
+					const country = record.get('country');
+					const locality = ['state_or_province', 'locality', 'postal_code'].map((field) => record.get(field)).join(' ');
+					const address = [street, locality, country].join(' ');
+					if (address.trim()) {
+						this.showOnMap(this.mapQuery(address, street, locality.trim(), country), _('Address'));
 					}
 				}
 				break;
@@ -146,24 +146,49 @@ Grommunio.plugins.maps.MapsTab=Ext.extend(Ext.Panel, {
 	},
 
 	/**
-	 * The main address coding function.
-	 * Shows leaflet map and puts markers on the coordinates
-	 * where contacts' addresses are.
-	 * @param {String} address - the address to convert to coordinates and to put marker
-	 * @param {String} title (optional) - The title for the marker
-	 * @private
+	 * Follow Admin Web's Canadian PO Box rule on the street field only.
+	 * Keep Webmail's formatted query unless a complete mailing line matches.
 	 */
-	showOnMap: async function(address, title)
+	mapQuery: function(address, street, locality, country)
 	{
-			if(this.map && this.provider) {
-				const results = await this.provider.search({ query: address }) || [];
-				if(results.length > 0) {
-					const coords = [results[0].y, results[0].x];
-					L.marker(coords, {title}).addTo(this.map)
-						.bindPopup(title);
-					this.map.setView(coords, 6)
-				}
-			}
+		const poBoxLine = /^\s*(?:P\.?\s*O\.?\s+Box|Post\s+Office\s+Box|Box|Case\s+postale|C\.?\s*P\.?)\s+#?\s*\d+[A-Z]?(?:\s+(?:Station|Stn\.?|Succursale|Succ\.?)\s+[\p{L}\p{N}][\p{L}\p{N} .'-]*)?\s*$/iu;
+		const lines = typeof street === 'string' ? street.split(/\r?\n/) : [];
+		if (!/^(?:Canada|CA|CAN)$/i.test(String(country || '').trim()) || !lines.some((line) => poBoxLine.test(line))) {
+			return address;
+		}
+		const physicalStreet = lines.filter((line) => !poBoxLine.test(line)).map((line) => line.trim()).filter(Boolean).join(', ');
+		return physicalStreet ? [physicalStreet, locality, 'Canada'].filter(Boolean).join(' ') : '';
+	},
+
+	clearMarkers: function()
+	{
+		this.markers.clearLayers();
+		this.requestGroup = {};
+	},
+
+	showOnMap: async function(query, title)
+	{
+		if (!query) {
+			return;
+		}
+		const group = this.requestGroup;
+		let results;
+                try {
+                        results = await this.provider.search({ query });
+                } catch (error) {
+                        return;
+                }
+		if (!this.isDestroyed && group === this.requestGroup && results && results.length) {
+			L.Icon.Default.imagePath = 'plugins/maps/resources/css/images/';
+                        const coords = [Number(results[0].y), Number(results[0].x)];
+                        if (!coords.every(Number.isFinite) ||
+                                Math.abs(coords[0]) > 90 ||
+                                Math.abs(coords[1]) > 180) {
+                                return;
+                        }
+			L.marker(coords, { title }).addTo(this.markers).bindPopup(title);
+			this.map.setView(coords, 6);
+		}
 	}
 
 });
