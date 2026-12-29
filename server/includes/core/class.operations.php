@@ -651,40 +651,6 @@ class Operations {
 	}
 
 	/**
-	 * Function which checks whether given linked Message is faulty or not.
-	 * It will store faulty linked messages in given &$faultyLinkMsg array.
-	 * Returns true if linked message of favorite item is faulty.
-	 *
-	 * @param array  &$faultyLinkMsg   reference in which faulty linked messages will be stored
-	 * @param array  $allMessageStores Associative array with entryid -> mapistore of all open stores (private, public, delegate)
-	 * @param array  $linkedMessage    link message from the associated contents table of IPM_COMMON_VIEWS
-	 *
-	 * @return bool true when the favorite's linked message is faulty
-	 */
-	public function checkFaultyFavoritesLinkedFolder(&$faultyLinkMsg, $allMessageStores, $linkedMessage) {
-		// Find faulty link messages which does not linked to any message. if link message
-		// does not contains store entryid in which actual message is located then it consider as
-		// faulty link message.
-		if (isset($linkedMessage[PR_WLINK_STORE_ENTRYID]) && empty($linkedMessage[PR_WLINK_STORE_ENTRYID])) {
-			array_push($faultyLinkMsg, $linkedMessage[PR_ENTRYID]);
-
-			return true;
-		}
-
-		// Check if store of a favorite Item does not exist in Hierarchy then
-		// delete link message of that favorite item.
-		// i.e. If a user is unhooked then remove its favorite items.
-		$storeExist = array_key_exists($linkedMessage[PR_WLINK_STORE_ENTRYID], $allMessageStores);
-		if (!$storeExist) {
-			array_push($faultyLinkMsg, $linkedMessage[PR_ENTRYID]);
-
-			return true;
-		}
-
-		return false;
-	}
-
-	/**
 	 * Function which get the favorites marked folders from favorites link message
 	 * which belongs to associated contains table of IPM_COMMON_VIEWS folder.
 	 *
@@ -2348,6 +2314,93 @@ class Operations {
 	}
 
 	/**
+	 * Get the timezone rules a series is saved with. The client can only guess
+	 * them, so the definition of its timezone is preferred.
+	 *
+	 * @param array        $props properties sent by the client
+	 * @param false|string $tzdef binary timezone definition of $props['timezone_iana']
+	 *
+	 * @return array timezone rules for Recurrence::setRecurrence()
+	 */
+	private function getRecurrenceTimezone(array $props, $tzdef): array {
+		if ($tzdef !== false) {
+			$tz = TimezoneUtil::GetTzFromTimezoneDef(parseTimezoneDefinition($tzdef));
+			if ($this->isTimezoneCurrent($tz, $props['timezone_iana'])) {
+				return $tz;
+			}
+		}
+
+		$tz = [];
+		foreach (['timezone', 'timezonedst', 'dststartmonth', 'dststartweek', 'dststartday', 'dststarthour', 'dstendmonth', 'dstendweek', 'dstendday', 'dstendhour'] as $tzprop) {
+			$tz[$tzprop] = $props[$tzprop];
+		}
+
+		return $tz;
+	}
+
+	/**
+	 * Refuse a series which ends by a date before its first occurrence. It
+	 * would not show up in any calendar.
+	 *
+	 * @param array       $props appointment properties sent by the client
+	 * @param bool|string $tzdef timezone definition or false
+	 */
+	private function checkRecurrenceEnd(array $props, $tzdef) {
+		if (empty($props['recurring']) || !isset($props['type'], $props['start'], $props['end']) ||
+			((int) ($props['term'] ?? 0) & 0xFF) !== 0x21) {
+			return;
+		}
+
+		// Storing moves the start to the first occurrence, so ask a message which is never saved.
+		$store = $GLOBALS['mapisession']->getDefaultMessageStore();
+		$folder = mapi_msgstore_getreceivefolder($store);
+		$message = mapi_folder_createmessage($folder);
+		mapi_setprops($message, [PR_MESSAGE_CLASS => 'IPM.Appointment']);
+		$tz = isset($props['timezone']) ? $this->getRecurrenceTimezone($props, $tzdef) : false;
+		(new Recurrence($store, $message))->setRecurrence($tz, $props);
+		$recur = new Recurrence($store, $message);
+		if (empty($recur->recur)) {
+			return;
+		}
+
+		$from = (int) $props['start'] - 86400 * 2;
+		if ($props['end'] >= $props['start'] && !empty($recur->getItems($from, 0x7FF00000, 1))) {
+			return;
+		}
+
+		$recur->recur['end'] = 0x7FF00000;
+		$first = $recur->getItems($from, 0x7FF00000, 1)[0]['basedate'] ?? $props['start'];
+		$text = str_replace('{0}', gmdate(_('d/m/Y'), (int) $first), _('The date in this field must be equal to or after {0}'));
+
+		throw new MAPIException('Recurrence ends before its first occurrence', MAPI_E_INVALID_PARAMETER, null, _('Recurring End Date') . ': ' . $text);
+	}
+
+	/**
+	 * Check timezone rules against the timezone database of PHP, as a
+	 * definition can be outdated.
+	 *
+	 * @param array  $tz   timezone rules
+	 * @param string $name IANA name of the timezone
+	 */
+	private function isTimezoneCurrent(array $tz, string $name): bool {
+		try {
+			$zone = new DateTimeZone($name);
+		}
+		catch (Exception) {
+			return false;
+		}
+
+		// now and half a year ahead, to see both standard and daylight time
+		foreach ([time(), time() + 182 * 86400] as $time) {
+			if ($zone->getOffset(new DateTime('@' . $time)) !== -60 * TimezoneUtil::GetBiasAtUtc($time, $tz)) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
 	 * Save an appointment item.
 	 *
 	 * This is basically the same as saving any other type of message with the added complexity that
@@ -2398,6 +2451,7 @@ class Operations {
 		// Set PidLidAppointmentTimeZoneDefinitionStartDisplay and
 		// PidLidAppointmentTimeZoneDefinitionEndDisplay so that the allday
 		// events are displayed correctly
+		$tzdef = false;
 		if (!empty($action['props']['timezone_iana'])) {
 			$tzdef = TimezoneUtil::GetBinaryTZ($action['props']['timezone_iana']);
 			if ($tzdef !== false) {
@@ -2408,6 +2462,17 @@ class Operations {
 					$action['props']['tzdefrecur'] = bin2hex($tzdefrecur !== false ? $tzdefrecur : $tzdef);
 				}
 			}
+		}
+
+		if (!$delete && empty($action['basedate']) && (!$entryid || !empty($action['props']['recurring_reset']))) {
+			$pattern = $action['props'] ?? [];
+			// the client sends changed properties only
+			if ($entryid && ($pattern['recurring'] ?? true)) {
+				$pattern += (new Recurrence($store, $this->openMessage($store, $entryid)))->getRecurrence() ?? [];
+				$pattern['recurring'] = true;
+				unset($pattern['changed_occurrences'], $pattern['deleted_occurrences']);
+			}
+			$this->checkRecurrenceEnd($pattern, $tzdef);
 		}
 
 		if ($parententryid) {
@@ -2546,13 +2611,7 @@ class Operations {
 							}
 
 							if (!$removed && isset($action['props']['timezone'])) {
-								$tzprops = ['timezone', 'timezonedst', 'dststartmonth', 'dststartweek', 'dststartday', 'dststarthour', 'dstendmonth', 'dstendweek', 'dstendday', 'dstendhour'];
-
-								// Get timezone info
-								$tz = [];
-								foreach ($tzprops as $tzprop) {
-									$tz[$tzprop] = $action['props'][$tzprop];
-								}
+								$tz = $this->getRecurrenceTimezone($action['props'], $tzdef);
 							}
 
 							/**
@@ -2629,13 +2688,7 @@ class Operations {
 				$message = $this->saveMessage($store, $entryid, $parententryid, Conversion::mapXML2MAPI($properties, $action['props']), $messageProps, $recips ?: [], $action['attachments'] ?? [], [], $sourceRecord, $copyAttachments, $hasRecipient, false, false, false, $send);
 
 				if (isset($action['props']['timezone'])) {
-					$tzprops = ['timezone', 'timezonedst', 'dststartmonth', 'dststartweek', 'dststartday', 'dststarthour', 'dstendmonth', 'dstendweek', 'dstendday', 'dstendhour'];
-
-					// Get timezone info
-					$tz = [];
-					foreach ($tzprops as $tzprop) {
-						$tz[$tzprop] = $action['props'][$tzprop];
-					}
+					$tz = $this->getRecurrenceTimezone($action['props'], $tzdef);
 				}
 
 				// Set recurrence
@@ -5294,32 +5347,6 @@ class Operations {
 
 				continue;
 			}
-		}
-
-		return false;
-	}
-
-	/**
-	 * Function which is use to check the contact item (distribution list / contact)
-	 * belongs to any external folder or not.
-	 *
-	 * @param string $entryid entryid of contact item
-	 *
-	 * @return bool true if contact item from external folder otherwise false.
-	 *
-	 * FIXME: this function is broken and returns true if the user is a contact in a shared store.
-	 * Also research if we cannot just extract the GUID and compare it with our own GUID.
-	 * FIXME This function should be renamed, because it's also meant for normal shared folder contacts.
-	 */
-	public function isExternalContactItem($entryid) {
-		try {
-			if (!$GLOBALS['entryid']->hasContactProviderGUID(bin2hex($entryid))) {
-				$entryid = hex2bin((string) $GLOBALS['entryid']->wrapABEntryIdObj(bin2hex($entryid), MAPI_DISTLIST));
-			}
-			mapi_ab_openentry($GLOBALS["mapisession"]->getAddressbook(), $entryid);
-		}
-		catch (MAPIException) {
-			return true;
 		}
 
 		return false;

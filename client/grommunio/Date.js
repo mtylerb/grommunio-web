@@ -602,6 +602,10 @@ Ext.apply(Date.prototype, {
 		var timeFormat = container.settingsModel.get('grommunio/v1/main/datetime_time_format');
 		var newFormat;
 
+		if (Translations.isoDates && timeFormat === Grommunio.common.data.TimeFormat.TWENTYFOURHOUR) {
+			timeFormat = 'H:i';
+		}
+
 		if (Ext.isDefined(formatString)) {
 			newFormat = String.format(formatString, timeFormat);
 		} else {
@@ -727,6 +731,11 @@ Ext.apply(Date, {
 	 *
 	 * Note that this doesn't work for many strange DST changes, see
 	 * http://webexhibits.org/daylightsaving/g.html
+	 *
+	 * A calendar year with exactly one UTC offset change cannot be stored as a
+	 * daylight period. The structure then keeps the offset after that change
+	 * and clears the daylight fields. Occurrences before the change can still
+	 * be off by the offset difference.
 	 * @static
 	 */
 	getTimezoneStruct: function()
@@ -791,8 +800,20 @@ Ext.apply(Date, {
 
 			return tzStruct;
 		} else if(switchCount == 1) {
-			// This should be impossible unless DST started somewhere in the year 2000
-			// and ended more than a year later. This is an error.
+			// Not a yearly daylight period, testDate is past the change here.
+			tzStruct = {
+				timezone : testDate.getTimezoneOffset(),
+				timezonedst : 0,
+				dststartday : 0,
+				dststartweek : 0,
+				dststartmonth : 0,
+				dststarthour : 0,
+				dstendday : 0,
+				dstendweek : 0,
+				dstendmonth : 0,
+				dstendhour : 0
+			};
+
 			return tzStruct;
 		} else if(switchCount == 2) {
 			if(tzswitch[0].offset < tzswitch[1].offset) {

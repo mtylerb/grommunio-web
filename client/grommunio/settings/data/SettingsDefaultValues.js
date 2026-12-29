@@ -83,7 +83,7 @@ Grommunio.settings.data.SettingsDefaultValue = function(){
 							/**
 							 * grommunio/v1/main/datetime_display_format
 							 * Format to use when displaying a date and/or time in a grid.
-							 * Can be 'long' or 'short'
+							 * Can be 'long', 'short' or 'iso'. The latter applies to all dates.
 							 * @property
 							 * @type String
 							 */
@@ -1050,6 +1050,14 @@ Grommunio.settings.data.SettingsDefaultValue = function(){
 								 * @type Boolean
 								 */
 								'use_html_email_preview': true,
+
+								/**
+								 * grommunio/v1/contexts/mail/junk_as_plain_text
+								 * Show only the text of HTML messages in the Junk Email folder
+								 * @property
+								 * @type Boolean
+								 */
+								'junk_as_plain_text': true,
 
 								/**
 								 * grommunio/v1/contexts/mail/attachment_reminder_enable

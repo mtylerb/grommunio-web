@@ -3,6 +3,19 @@ grommunio-web 5.3.x (development)
 
 Fixes:
 
+* Settings: saving a setting no longer resets the names of renamed default
+  folders; only choosing another language does
+* Calendar and tasks: the recurrence dialog no longer accepts an end date before
+  the start. An appointment series without any occurrence is refused, and
+  pasting a series with an end date keeps its length
+* Mail: adding a sender or domain to the blacklist again no longer creates
+  another rule, and existing copies of these rules are removed
+* Keycloak: a slow Keycloak server no longer blocks the other requests of the
+  browser while the access token is renewed
+* Recipient suggestions: deleting a distribution list from the suggestions also
+  removed all other entries without an e-mail address
+* Calendar: changing "View multiple calendars in" now rearranges the calendars
+  already shown, not only those opened later
 * Rules: saving a rule in its dialog dropped an exception the dialog could
   not show, and a condition that combines different kinds with OR was shown
   as words with "0" and "1"; such conditions and exceptions are now kept as
@@ -30,7 +43,18 @@ Fixes:
   for x alone
 
 Enhancements:
+* Mail: HTML messages in the Junk Email folder are shown as plain text, a click
+  on the notice above the message shows the original; this can be turned off
+  under Settings > Mail
+* Refresh: the Refresh button and F5 also update the folder tree of all opened
+  mailboxes: folders created, renamed, moved or deleted elsewhere, unread
+  counters, and shared mailboxes opened, closed or no longer accessible
+* Settings: ISO 8601 dates like 2026-09-16 07:36 can be chosen as date format
+  under Settings > General; they are used for all dates of the client
+* Recipient suggestions: the user's own distribution lists are offered by name
 
+* AI assistant: an answer is no longer lost when the connection drops while the
+  model is working; the window fetches it once the connection is back
 * Activity Stream plugin (optional, contributed by WISE Group): moves
   newsletters, notifications and mailing-list mail out of the Inbox into an
   Activity Stream folder with one server rule, which the user turns on under
